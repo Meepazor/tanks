@@ -141,8 +141,13 @@ class Grid:
         return points
 
 
-def generate_walls(grid, n, rng):
-    """The wall algorithm from section 3.1 of the GDD."""
+def wall_stop_chance(position):
+    """Positions 3, 5, 7 and so on get more walls."""
+    return 0.05 if position >= 3 and position % 2 else 0.15
+
+
+def generate_walls(grid, n, stop, rng):
+    """The wall algorithm from section 3.1 of the GDD. `stop` is the chance to stop after each extra wall."""
     def place():
         free = [(x, y) for x in range(grid.w) for y in range(grid.h) if (x, y) not in grid.walls]
         wall = rng.choice(free)
@@ -157,10 +162,10 @@ def generate_walls(grid, n, rng):
             return
         if len(grid.walls) >= n:
             break
-    if rng.random() < 0.15:           # step 2
+    if rng.random() < stop:           # step 2
         return
     while place():                    # step 3
-        if rng.random() < 0.15:
+        if rng.random() < stop:
             return
 
 
@@ -172,7 +177,7 @@ class Level:
         self.categories = categories
         self.grid = Grid(*level_tiles(position))
         count = enemy_count(position)
-        generate_walls(self.grid, count - 1, rng)
+        generate_walls(self.grid, count - 1, wall_stop_chance(position), rng)
         cells = [(x, y) for x in range(self.grid.w) for y in range(self.grid.h)
                  if self.grid.is_open((x, y))]
         self.player_cell = min(cells, key=lambda c: (c[0] - 1) ** 2 + (c[1] - self.grid.h + 2) ** 2)

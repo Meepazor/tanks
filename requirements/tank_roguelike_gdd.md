@@ -47,10 +47,10 @@ Levels will be made up of random walls (each wall tile is 41% bigger than the st
     - If yes and if number of walls is less than _N_, repeat this step
     - If yes and if number of walls is at least _N_, go to step 2
     - If no, revert the last wall and stop
-2. 15% chance to stop
+2. 15% chance to stop, or 5% if the level's _Position_ is _2N + 1_, where _N_ is a positive integer (3, 5, 7, etc.), so these levels have more walls
 3. Wall 2 placed
     - Game calculates if a tank can go from every open place to every other
-    - If yes, 15% chance to stop, 85% chance to repeat this step
+    - If yes, same chance to stop as step 2, otherwise repeat this step
     - If not, revert the last wall and stop
 
 ### 3.2 Shop and Preparation
@@ -160,7 +160,7 @@ The player picks a visual style at the start of each run: _Retro pixel_ or _Toy 
 
 ### 7. Sound
 
-No music for now
+A simple short tune loops throughout the game, and M turns it on or off
 
 Bullets make little explosions sounds when they fire or hit something Clicking items in the menus, map or shop make little click sounds Bombs make the same click sound when they're placed Bombs make larger explosion sounds when they explode Tanks make larger explosion sounds when they are destroyed Tanks make little track movement while they move
 

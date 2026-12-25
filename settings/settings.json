@@ -23,6 +23,7 @@
   "window": [960, 720],
   "fullscreen": false,
   "volume": 0.4,
+  "music_volume": 0.2,
   "shield_duration": 3.0,
   "bubble_duration": 5.0,
   "long_range_percent": 60,

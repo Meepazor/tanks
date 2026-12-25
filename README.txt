@@ -5,6 +5,7 @@ Run:    python main.py
 
 Screen:     F11 or Alt+Enter switches fullscreen. Set "fullscreen": true in settings/settings.json
             to start that way. Retro pixel is sharpest at 960x720, 1920x1080, 2560x1440 and 3840x2160.
+Music:      M turns it on or off. Set "music_volume" in settings/settings.json (0 for none).
 Menu:       start a new run, load or delete a saved one, or look at Past Saves (lost runs)
 Saving:     automatic at the start of each shop and whenever a level is won or a life is lost.
             Quitting at any other time goes back to the last of these. Files are in saves/.
@@ -35,4 +36,4 @@ python/
     levelmap.py  the branching level map    saves.py  save files and Past Saves
     gfx.py       retro pixel look       toy.py       toy box look (chosen at the start of each run)
     canvas.py    fits the screens to the window's size
-    audio.py     sounds                 __init__.py  where the settings and save folders are
+    audio.py     sounds and music       __init__.py  where the settings and save folders are

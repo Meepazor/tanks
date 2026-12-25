@@ -746,7 +746,8 @@ class Game:
         self.text("Tank Roguelike", (W / 2, 80), self.big, ui["gold"], centred=True, shadow=True)
         self.button((W / 2 - 250, 140, 240, 48), "New run", self.new_run)
         self.button((W / 2 + 10, 140, 240, 48), "Past Saves", self.open_past)
-        self.text("F11: fullscreen", (W - 12 - self.small.size("F11: fullscreen")[0], 12), self.small, ui["muted"])
+        hint = "M: music   F11: fullscreen"
+        self.text(hint, (W - 12 - self.small.size(hint)[0], 12), self.small, ui["muted"])
         self.text("Saved runs", (80, 218), self.title, ui["muted"])
         if not self.saved:
             self.text("No saved runs yet", (W / 2, 300), centred=True, colour=ui["muted"])
@@ -890,6 +891,8 @@ class Game:
                     alt_enter = event.key == pygame.K_RETURN and event.mod & pygame.KMOD_ALT
                     if event.key == pygame.K_F11 or alt_enter:
                         self.toggle_fullscreen()
+                    elif event.key == pygame.K_m:
+                        self.audio.toggle_music()
                     else:
                         self.key(event.key)
                 elif event.type == pygame.MOUSEBUTTONDOWN:
