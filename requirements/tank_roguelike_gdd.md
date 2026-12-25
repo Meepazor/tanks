@@ -1,0 +1,182 @@
+# Tank Roguelike --- Game Design Document
+
+> **Status:** Initial draft  
+> **Purpose:** Working document for defining the game's structure, mechanics and content. Details that have not yet been decided are marked **TBD**.
+
+## 1. Game Overview
+
+Heavily based on _Wii Tanks_ for its core gameplay loop, the player will progress through increasingly difficult random maps of enemy tanks, earning rewards after each round to upgrade their tank
+
+It should be easy to pick up and enable a variety of specific strategies without causing the player to become too powerful to beat, with the game continuing to increase in difficulty until the player loses.
+
+## 2. Core Gameplay Loop
+
+Each round is made up of three stages:
+
+1. **Map:** Choose which level to visit
+2. **Shop and preparation:** Using the gold earned, the player can choose upgrades to their tank
+3. **Combat:** The player does a _Wii Tanks_ style round with the map and tanks previewed
+
+The player repeats this loop as they progress through the run until they lose.
+
+## 3. Round Stages
+
+### 3.1 Map
+
+The map is an endless radial tree of randomly generated levels, with each of the 4 starting branches out focusing on a specific category of upgrades the enemies get
+
+- Before the player selects the level, they can see a preview of the map and the tanks they will face. Hovering over a tank shows a tooltip explaining each of its upgrades
+- The player can go to any level that they can see (including those they have beaten), where after beating certain levels the next in the tree are revealed
+- The branches can merge into each other, where a level is only revealed once all of its prerequisites are completed
+- Some levels are "boss" levels with at least one tank that is particularly powerful
+- The player starts each run with 3 gold, which does not count towards _T_ or total gold earned
+- The starting level is always a basic level with tanks with no upgrades and the Shop phase before going into it is skipped
+
+The number of spaces you have to move from a given level to the starting level is referred to as the level's _Position_ - the _Position_ of the first level is 0. If there are two or more paths to the starting level, the _Position_ is the higher value.
+
+The size of each level is calculated as _S + ⌊P/3⌋ x 0.1S_, where _S_ is the size of the starting level and _P_ is the level's _Position_.
+
+Levels will be made up of random walls (each wall tile is 41% bigger than the standard tank) arranged in such a way that every open square can get to every other, using the following algorithm (where _N_ is the number of tanks minus 1):
+
+1. Wall placed
+    - Game calculates if a tank can go from every open place to every other
+    - If yes and if number of walls is less than _N_, repeat this step
+    - If yes and if number of walls is at least _N_, go to step 2
+    - If no, revert the last wall and stop
+2. 15% chance to stop
+3. Wall 2 placed
+    - Game calculates if a tank can go from every open place to every other
+    - If yes, 15% chance to stop, 85% chance to repeat this step
+    - If not, revert the last wall and stop
+
+### 3.2 Shop and Preparation
+
+Using gold earned in each fight, the player can choose upgrades for their tank to take into the next fight, with the player starting as a tank a fair amount weaker than the tank from _Wii Tanks_.
+
+The shop will have 6 upgrades visible at any one time, split into three in Row 1 and three in Row 2. Each upgrade will have one or more categories assigned to it (with categories _Speed_, _Attack_, _Defence_ and _Utility_), where the category is visible to the player as a specific colour for the fill on the upgrade (split diagonally across the middle if it is for two categories, it cannot be for more than two).
+
+- Row 1 will have two stages:
+    - Initially there will be three Basic upgrades that always appear with very fundamental mechanics for a roguelike
+    - As these are bought, the next shop will instead generate a random upgrade in its place where the skill is based on those the player has already bought
+        - Each slot will be picked individually and can contain duplicates, where the % chance an upgrade from Category A shows up is calculated as _(Number of Category A upgrades taken) / (Number of upgrades taken)_ - so if you continue taking Category A skills, you will get more shown to you
+        - If no non-Basic upgrades have been taken, it's entirely random
+- Row 2 will always have random non-Basic upgrades, provided they are not duplicates of those in Row 1 (which will be generated first) or other upgrades within the row
+
+Category colours are rgb values as such:
+
+- Speed - 14, 226, 237
+- Attack - 242, 5, 13
+- Defence - 28, 230, 91
+- Utility - 214, 19, 232
+
+A re-roll mechanic will be one of the basic upgrades, although once a slot has been bought it will not be re-rolled (so if the player picks the second slot in row 1, a re-roll will keep that slot as greyed out, effectively limiting the player to max 6 upgrades per Shop).
+
+If a player dies in Combat, they go to the Map, then immediately to Combat, skipping the Shop stage.
+
+### 3.3.1 Combat - Basics
+
+Using the randomized map and tanks previewed when picking the level, the player will aim to destroy each enemy tank without being destroyed themselves. All of the following assumes no upgrades, with upgrades possibly changing some of these factors
+
+- A single shot will kill either the enemy or the player
+    - If the player dies, they lose one of their 3 lives and must retry the level, with all tanks
+- Each enemy tank has its own colour, in a fixed order (first red, second yellow, etc.) unrelated to its upgrades, so the player can match it to the preview
+
+Bombs explode after 6 seconds of being placed, flashing for the last 2 seconds
+
+### 3.3.2 Combat - Enemy AI
+
+Enemy AI will be defined by these main parameters, where the player is not told what these are but can view during the combat
+
+- At the start of the round each enemy tank will pick a random shoot pattern
+    - Shoots where the player currently is
+    - Shoots where the player will be once the bullet gets there if the player continues on their current course
+    - Shoots in the middle of the two
+- At the start of the round each enemy tank will pick a random movement pattern
+    - Moves towards the player except when less than 2 tiles away (if it moves to within 2 tiles of the player it moves randomly for 3 seconds)
+    - Moves completely randomly
+    - Picks a random path and moves up and down that path the entire way (the path is not visible to the player)
+
+For each movement style, enemies will avoid bombs and move away if they get too close. If an enemy tank runs into another, both move randomly for 2 seconds.
+
+### 3.3.3 Combat - Rewards
+
+After each round the player gets coins to spend in the Shop. They get the sum of the following rewards, displayed to the player in separate rows:
+
+1. 1 gold per level
+2. 1 gold per enemy tank
+3. 1 additional gold per enemy boss tank
+4. Any gold from upgrades
+5. 1 gold per achievement (cannot get achievements until buying the required Basic upgrade)
+    1. +1 gold for every 2 achievements achieved within the same round (shown in one _Achievements_ row)
+
+If a player loses a round, they get no rewards and replaying the round starts from new (all enemy tanks return). If a player replays a round they have previously beaten, they can only get rewards from new achievements
+
+### 3.3.4 Combat - Enemy Scaling
+
+The number of **enemy** tanks in a level is calculated as _⌊P/3⌋ + 2_, where P is the level's Position. _For example, for positions 0, 1, 2 you have two enemy tanks, and 3, 4, 5 you have 3._ When P is greater than 0 and divisible by 4, one of the tanks becomes a _Boss_ tank.
+
+Enemy tanks are the base tank + random upgrades defined by:
+
+- Each enemy tank get random upgrades assigned until the cost exceeds the total gold the player has earned from rewards (1) to (3) (call it _T_) at the point the level is revealed, then the last upgrade applied is removed
+    - Boss tanks are 20% larger and do the same as regular tanks except using _1.5T_, rather than _T_
+- When picking random upgrades, each has a _0.5^C_ chance to be an entirely random upgrade (where _C_ is the number of categories associated with the Level), and the remaining chance is for the upgrade to be a random one under one of the categories of the level
+    - Within each of these, some upgrades will have a higher weighting to be picked at least once
+    - There will also be some upgrades not applicable to enemies (ie any changes to the Shop, rewards, or lives of the player's tank) and some only applicable to enemies
+    - Upgrades with two categories are calculated as two separate upgrades within this random assignment (so if a level has the same two categories as an upgrade, that upgrade is twice as likely to be applied)
+
+## 4. Starting Tanks
+
+Player and enemy tanks should have the same basic layout, with upgrades providing any extra abilities:
+
+- 2 bullets and one bomb on the field for each tank at any one time
+- The player's base reload time (delay between shots) is 0.6 seconds
+- Bullets are destroyed when they hit an obstacle, bullet or tank
+- Bullets deal 1 damage to a tank when they hit it (include the tank that fired it)
+- Enemy tanks only fire towards the enemy and do not use walls (but can see them so don't fire at a wall if the player is the other side of it)
+- A base tank has 1 defense and dies to one bullet
+- RMB fires a small bomb in front that can destroy tanks but not obstacles - enemy tanks don't have bombs
+- Speed is 100% (to be defined during playtesting)
+- The player starts with 3 lives, after losing the last life they lose
+
+### 5. Basic Combat Controls
+
+- LMB - shoot a bullet
+- RMB - shoot a bomb
+- WASD - move
+- Mouse movement - aiming
+- Esc - pauses the game
+
+Other controls may be unlocked by upgrades, in which case the control is displayed to the player. Upgrades may also change what LMB and RMB do, but the player cannot change this themselves.
+
+### 6. UI
+
+UI will be fairly simple and the tanks will be a very simple design, stylised very lightly on _Wii Tanks_, but not enough that it just looks like _Wii Tanks_.
+
+The player picks a visual style at the start of each run: _Retro pixel_ or _Toy box_.
+
+### 7. Sound
+
+No music for now
+
+Bullets make little explosions sounds when they fire or hit something Clicking items in the menus, map or shop make little click sounds Bombs make the same click sound when they're placed Bombs make larger explosion sounds when they explode Tanks make larger explosion sounds when they are destroyed Tanks make little track movement while they move
+
+### 8. Game Save
+
+Progress is autosaved at the start of each Shop or when they lose a life. The data is saved in an XML and can be picked up later if the player exits the game. The autosave is named using the time and date the round was started and when opening the game the player can load a save, delete a save, or start a new one.
+
+If a player loses, they are kicked out, the save is put into a _Past Saves_ menu and cannot be loaded in future. This is done before the _You Lose_ menu is displayed, so exiting that menu loses the round immediately
+
+The _Past Saves_ menu shows each lost save in a set of tiles, and clicking each tile opens information about:
+
+- All upgrades taken by the player
+- The number of levels the player defeated
+- The total gold earned by the player
+- The total number of enemy tanks the player defeated
+- The total number of boss tanks the player defeated
+- The highest Level Position the player defeated
+
+While a Save needs to contain information about the maps and tanks, a Past Save does not
+
+## 9. Design Notes
+
+This document describes the current concept rather than a final specification. New mechanics should be added here once their rules have been decided, while unresolved ideas should remain marked as **TBD** rather than being treated as implemented features.
