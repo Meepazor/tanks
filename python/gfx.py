@@ -5,6 +5,7 @@ import math
 import pygame
 
 from . import SETTINGS
+from .canvas import crisp
 from .core import CFG, TILE
 
 GLYPHS = {k: [int(row, 16) for row in v.split()] for k, v in json.loads((SETTINGS / "font.json").read_text()).items()}
@@ -13,28 +14,33 @@ COLOURS = SPRITES["colours"]
 
 
 class PixelFont:
-    """A 5x7 capital-letter font drawn at a whole-number scale."""
+    """A 5x7 capital-letter font. `pixel` is the layout size of one of its pixels."""
 
-    def __init__(self, scale):
+    def __init__(self, pixel, scale):
         self.scale, self.cache = scale, {}
+        self.pixel = pixel * scale       # on screen
+        whole = int(self.pixel + 1e-6)
+        if whole / self.pixel > 0.9:
+            self.pixel = whole           # a slightly smaller whole size is sharper
 
     def size(self, message):
-        return max(0, len(message) * 6 - 1) * self.scale, 7 * self.scale
+        """In layout units, like every other position."""
+        return max(0, len(message) * 6 - 1) * self.pixel / self.scale, 7 * self.pixel / self.scale
 
     def render(self, message, antialias, colour):
         key = (message, tuple(colour))
         if key not in self.cache:
             if len(self.cache) > 600:
                 self.cache.clear()
-            w, h = self.size(message)
-            surf = pygame.Surface((max(1, w), h), pygame.SRCALPHA)
-            s = self.scale
+            w = max(1, len(message) * 6 - 1)
+            surf = pygame.Surface((w, 7), pygame.SRCALPHA)
+            surf.fill((*colour, 0))      # so soft edges keep the text's colour
             for i, char in enumerate(message.upper()):
                 for y, bits in enumerate(GLYPHS.get(char, GLYPHS["?"])):
                     for x in range(5):
                         if bits & (16 >> x):
-                            surf.fill(colour, ((i * 6 + x) * s, y * s, s, s))
-            self.cache[key] = surf
+                            surf.fill(colour, (i * 6 + x, y, 1, 1))
+            self.cache[key] = crisp(surf, (w * self.pixel, 7 * self.pixel))
         return self.cache[key]
 
 
@@ -99,15 +105,24 @@ class PixelStyle:
 
     def __init__(self, art):
         self.art, self.ui = art, art["ui"]
-        self.small = self.font = self.title = self.body = PixelFont(2)
-        self.big = PixelFont(5)
+        self.world = None
+        self.resize(1)
+
+    def resize(self, scale):
+        """Get ready to draw at a new number of screen pixels per layout unit."""
+        self.small = self.font = self.title = self.body = PixelFont(2, scale)
+        self.big = PixelFont(5, scale)
 
     # ---- menus ----
     def panel(self, canvas, rect, fill=None, border=None):
         x, y, w, h = rect
-        pygame.draw.rect(canvas, COLOURS["o"], (x + 4, y + 4, w, h))
-        pygame.draw.rect(canvas, border or self.ui["border"], rect)
-        pygame.draw.rect(canvas, fill or self.ui["panel"], (x + 4, y + 4, w - 8, h - 8))
+        canvas.fill(COLOURS["o"], (x + 4, y + 4, w, h))
+        canvas.fill(border or self.ui["border"], rect)
+        canvas.fill(fill or self.ui["panel"], (x + 4, y + 4, w - 8, h - 8))
+
+    def path(self, canvas, colour, points, width):
+        pygame.draw.lines(canvas.surface, colour, False, [canvas.at(*p) for p in points],
+                          max(2, round(width * canvas.scale)))
 
     def corners(self, canvas, rect, first, second):
         x, y, w, h = rect
@@ -121,35 +136,37 @@ class PixelStyle:
     def tank_icon(self, canvas, look, x, y, zoom=2):
         for part in ("hull", "turret"):
             img = tank_part(part, look, 12, -math.pi / 2)
-            img = pygame.transform.scale(img, (img.get_width() * zoom, img.get_height() * zoom))
-            canvas.blit(img, (x - img.get_width() // 2, y - img.get_height() // 2))
+            size = zoom * canvas.scale
+            canvas.blit_centred(crisp(img, (img.get_width() * size, img.get_height() * size)), x, y)
 
     def map_node(self, canvas, x, y, r, first, second, border):
         """A level on the map, split diagonally when it has two categories."""
         x, y, r = round(x), round(y), round(r)
-        pygame.draw.rect(canvas, COLOURS["o"], (x - r + 3, y - r + 3, r * 2, r * 2))
-        pygame.draw.rect(canvas, border, (x - r, y - r, r * 2, r * 2))
+        canvas.fill(COLOURS["o"], (x - r + 3, y - r + 3, r * 2, r * 2))
+        canvas.fill(border, (x - r, y - r, r * 2, r * 2))
         r -= 4
-        pygame.draw.rect(canvas, first, (x - r, y - r, r * 2, r * 2))
+        canvas.fill(first, (x - r, y - r, r * 2, r * 2))
         for i in range(r):                # stepped, to match the pixel look
             canvas.fill(second, (x + r - (i + 1) * 2, y - r + i * 2, (i + 1) * 2, 2))
 
     # ---- the battlefield ----
-    def new_world(self, grid):
-        return pygame.Surface((grid.w * 16, grid.h * 16))
-
-    def show_world(self, canvas, w, area):
-        """Scale the map into an area. Returns (canvas pixels per game unit, x, y)."""
+    def show_world(self, canvas, area, combat, effects, laser):
+        """Draw the battlefield in an area. Returns (layout units per game unit, x, y)."""
+        grid = combat.grid
+        ww, wh = grid.w * 16, grid.h * 16
+        if not self.world or self.world.get_size() != (ww, wh):
+            self.world = pygame.Surface((ww, wh))
+        self.draw_world(self.world, combat, effects, laser)
         ax, ay, aw, ah = area
-        ww, wh = w.get_size()
-        scale = min(aw / ww, ah / wh)
-        if int(scale) >= 1 and int(scale) / scale > 0.85:
-            scale = int(scale)          # whole-number scaling keeps pixels even
-        size = (int(ww * scale), int(wh * scale))
-        x, y = ax + (aw - size[0]) // 2, ay + (ah - size[1]) // 2
-        pygame.draw.rect(canvas, self.ui["border"], (x - 4, y - 4, size[0] + 8, size[1] + 8))
-        canvas.blit(pygame.transform.scale(w, size), (x, y))
-        return scale / self.U, x, y
+        zoom = min(aw / ww, ah / wh) * canvas.scale      # screen pixels per art pixel
+        if int(zoom) >= 1 and int(zoom) / zoom > 0.85:
+            zoom = int(zoom)            # whole-number scaling keeps pixels even
+        shown = crisp(self.world, (ww * zoom, wh * zoom))
+        w, h = shown.get_width() / canvas.scale, shown.get_height() / canvas.scale
+        x, y = ax + (aw - w) / 2, ay + (ah - h) / 2
+        canvas.fill(self.ui["border"], (x - 4, y - 4, w + 8, h + 8))
+        canvas.blit(shown, x, y)
+        return zoom / canvas.scale / self.U, x, y
 
     def draw_tank(self, surf, tank):
         x, y = round(tank.x / self.U), round(tank.y / self.U)

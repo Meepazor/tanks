@@ -1,13 +1,18 @@
 """Run with: python main.py"""
 import json
 import math
+import os
 import textwrap
 from datetime import datetime
+
+# stop Windows stretching the window itself on screens set to 125% and so on
+os.environ.setdefault("SDL_WINDOWS_DPI_AWARENESS", "permonitorv2")
 
 import pygame
 
 from python import SETTINGS, gfx, saves
 from python.audio import Audio
+from python.canvas import Canvas
 from python.core import CFG, Combat
 from python.levelmap import LevelMap
 from python.toy import ToyStyle
@@ -15,10 +20,9 @@ from python.upgrades import (ACHIEVEMENTS, BY_NAME, CATEGORY_NAMES, UPGRADES, Ru
 
 ART = json.loads((SETTINGS / "tanks.json").read_text())
 STEP = 1 / 120
-W, H = 960, 720                        # everything is laid out on this canvas, then scaled
+W, H = 960, 720                        # the layout every screen uses; see canvas.py
 WHITE, BLACK = (246, 246, 246), (24, 20, 37)
 ACHIEVEMENT_NAMES = {a["internal_name"]: a["name"] for a in ACHIEVEMENTS}
-MAP_AREA = (0, 60, W, H - 92)          # leaves room for the header, colour key and hints
 RING_GAP, NODE_SIZE = 120, 24          # map distances before zooming
 SAVES_PER_PAGE, PAST_PER_PAGE = 6, 9
 OWNED_PER_PAGE = 21                    # upgrades listed in the shop: 7 rows of 3
@@ -49,18 +53,48 @@ class Game:
         pygame.mixer.pre_init(22050, -16, 1, 256)
         pygame.init()
         pygame.display.set_caption("Tank Roguelike")
-        self.screen = pygame.display.set_mode(CFG["window"], pygame.RESIZABLE)
-        self.canvas = pygame.Surface((W, H))
+        self.fullscreen, self.window_size = CFG["fullscreen"], CFG["window"]
+        self.open_window()
         self.styles = [gfx.PixelStyle(ART), ToyStyle(ART)]
         self.style = self.styles[0]
         self.audio = Audio()
         self.clock = pygame.time.Clock()
-        self.view = (1, 0, 0)          # canvas scale and offset in the window
-        self.world_view = (1, 0, 0)    # world scale and offset on the canvas
+        self.view = None               # layout scale and offset in the window
+        self.world_view = (1, 0, 0)    # world scale and offset in the layout
         self.buttons, self.hovers = [], []
         self.save_failed = False
         self.owned_page = 0               # page of owned upgrades shown in the shop
+        self.fit_window()
         self.open_menu()
+
+    # ---- window ----
+    def open_window(self):
+        if self.fullscreen:
+            self.screen = pygame.display.set_mode(pygame.display.get_desktop_sizes()[0], pygame.FULLSCREEN)
+        else:
+            self.screen = pygame.display.set_mode(self.window_size, pygame.RESIZABLE)
+
+    def toggle_fullscreen(self):
+        if not self.fullscreen:
+            self.window_size = self.screen.get_size()
+        self.fullscreen = not self.fullscreen
+        self.open_window()
+        self.fit_window()
+
+    def fit_window(self):
+        """Match the layout to the window. Fonts and shapes are remade when its scale changes."""
+        self.screen = pygame.display.get_surface()
+        self.canvas = Canvas(self.screen, W, H)
+        view = (self.canvas.scale, self.canvas.x, self.canvas.y)
+        if not self.view or view[0] != self.view[0]:
+            for style in self.styles:
+                style.resize(view[0])
+        self.view = view
+
+    @property
+    def map_area(self):
+        """The map fills the window's width, leaving room for the header, colour key and hints."""
+        return self.canvas.left, 60, self.canvas.width, H - 92
 
     # ---- look ----
     @property
@@ -164,7 +198,6 @@ class Game:
         self.combat = Combat(self.level, self.run_state)
         self.effects, self.track_timer, self.end_timer = [], 0, 0
         self.settled = False              # has the result of this fight been counted and saved?
-        self.world = self.style.new_world(self.level.grid)
 
     def start(self):
         self.prepare()
@@ -328,12 +361,12 @@ class Game:
         return math.cos(angle) * distance, math.sin(angle) * distance
 
     def on_canvas(self, point):
-        x, y, w, h = MAP_AREA
+        x, y, w, h = self.map_area
         return (x + w / 2 + (point[0] - self.map_centre[0]) * self.map_zoom,
                 y + h / 2 + (point[1] - self.map_centre[1]) * self.map_zoom)
 
     def node_at(self, point):
-        ax, ay, aw, ah = MAP_AREA
+        ax, ay, aw, ah = self.map_area
         if not (ax <= point[0] <= ax + aw and ay <= point[1] <= ay + ah):
             return None
         reach = max(12, NODE_SIZE * self.map_zoom)
@@ -414,11 +447,10 @@ class Game:
         x, y = pos
         if centred:
             w, h = font.size(message)
-            x, y = x - w // 2, y - h // 2
-        x, y = int(x), int(y)
+            x, y = x - w / 2, y - h / 2
         if shadow:
-            self.canvas.blit(font.render(message, True, BLACK), (x + 2, y + 2))
-        self.canvas.blit(font.render(message, True, colour), (x, y))
+            self.canvas.blit(font.render(message, True, BLACK), x + 2, y + 2)
+        self.canvas.blit(font.render(message, True, colour), x, y)
 
     def panel(self, rect, fill=None, border=None):
         self.style.panel(self.canvas, rect, fill, border)
@@ -435,16 +467,14 @@ class Game:
         if self.state == "play" and self.run_state.count("laser_sight") and p.alive:
             path = self.combat.grid.trace(p.x, p.y, p.aim, p.bounces, p.ghost)
             laser = [(x, y) for x, y, _ in path[2::3]]
-        self.style.draw_world(self.world, self.combat, self.effects, laser)
-        self.world_view = self.style.show_world(self.canvas, self.world, area)
+        self.world_view = self.style.show_world(self.canvas, area, self.combat, self.effects, laser)
 
-    def header(self, title):
+    def header(self, title, x=12):
         run = self.run_state
         place = f"Position {self.level.position} {theme_name(self.level.categories)}"
         last = f"Enemies {sum(e.alive for e in self.combat.enemies)}"
         if self.state == "map":
             place, last = "", f"Levels beaten {run.levels_completed}"
-        x = 12
         for message, colour in ((title, WHITE), (place, self.ui["muted"]),
                                 (f"Lives {run.lives}", (255, 130, 140)), (f"Gold {run.gold:g}", self.ui["gold"]),
                                 (last, (255, 182, 108))):
@@ -471,7 +501,7 @@ class Game:
         nodes = self.map.visible()
         hovered = None if self.drag and self.drag[1] > 6 else self.node_at(self.canvas_point(pygame.mouse.get_pos()))
         needed = self.map.missing(hovered) if hovered and not hovered.level else []
-        self.canvas.set_clip(MAP_AREA)
+        self.canvas.clip(self.map_area)
         for node in nodes:                # paths first, so levels sit on top of them
             for uid, category in node.parents:
                 parent = self.map.nodes[uid]
@@ -482,7 +512,7 @@ class Game:
                 points = [self.on_canvas(self.map_point(None, parent.position + i / 12, origin + turn * i / 12))
                           for i in range(13)]
                 colour = mix(colours[category], background, 0.25 if parent.beaten else 0.7)
-                pygame.draw.lines(self.canvas, colour, False, points, max(2, round(5 * self.map_zoom)))
+                self.style.path(self.canvas, colour, points, max(2, 5 * self.map_zoom))
         for node in nodes:
             x, y = self.on_canvas(self.map_point(node))
             r = max(8, NODE_SIZE * self.map_zoom * (1.25 if node.boss else 1))
@@ -499,18 +529,19 @@ class Game:
             self.style.map_node(self.canvas, x, y, r, fill[0], fill[-1], border)
             if node.beaten:
                 tick = [(x - r * 0.4, y), (x - r * 0.1, y + r * 0.3), (x + r * 0.4, y - r * 0.3)]
-                pygame.draw.lines(self.canvas, WHITE, False, tick, max(2, round(r / 6)))
+                self.style.path(self.canvas, WHITE, tick, max(2, r / 6))
             elif self.map_zoom > 0.55:
                 self.text(str(node.position) if node.level else "?", (x, y), centred=True, shadow=True)
-        self.canvas.set_clip(None)
+        self.canvas.clip()
 
-        self.header("Map")
+        left, right = self.canvas.left + 12, self.canvas.left + self.canvas.width - 12
+        self.header("Map", left)
         hint = "Retry the level you lost" if self.lost else "Click a level   Drag: move   Wheel: zoom   Esc: menu"
-        self.text(hint, (12, H - 23), self.small, shadow=True)
+        self.text(hint, (left, H - 23), self.small, shadow=True)
         if CFG["debug_keys"]:
-            self.text("Test: B beat, G gold", (W - 12 - self.small.size("Test: B beat, G gold")[0], H - 23),
+            self.text("Test: B beat, G gold", (right - self.small.size("Test: B beat, G gold")[0], H - 23),
                       self.small, ui["muted"])
-        x = W - 12
+        x = right
         for c in reversed(CATEGORY_NAMES):       # colour key
             x -= self.small.size(CATEGORY_NAMES[c])[0]
             self.text(CATEGORY_NAMES[c], (x, 38), self.small, shadow=True)
@@ -535,8 +566,9 @@ class Game:
         width = 28 + max(self.small.size(message)[0] for message, _ in lines)
         height = 24 + 19 * len(lines)
         gap = NODE_SIZE * 1.25 * self.map_zoom + 12
-        y = y - gap - height if y - gap - height > MAP_AREA[1] else y + gap      # above, or below if no room
-        x = max(4, min(W - width - 8, x - width / 2))
+        y = y - gap - height if y - gap - height > self.map_area[1] else y + gap      # above, or below if no room
+        left = self.canvas.left
+        x = max(left + 4, min(left + self.canvas.width - width - 8, x - width / 2))
         self.panel((x, y, width, height))
         for i, (message, colour) in enumerate(lines):
             self.text(message, (x + 14, y + 13 + i * 19), self.small, colour)
@@ -551,7 +583,7 @@ class Game:
             self.canvas.fill(self.ui["card"], (x, y, 30, 30))
             self.style.tank_icon(self.canvas, gfx.look_of(ART, t), x + 15, y + 15)
             if t.boss:                # gold frame marks the boss
-                pygame.draw.rect(self.canvas, self.ui["gold"], (x - 3, y - 3, 36, 36), 3)
+                self.canvas.frame(self.ui["gold"], (x - 3, y - 3, 36, 36), 3)
             ups = ", ".join(BY_NAME[n]["name"] + (f" x{k}" if k > 1 else "") for n, k in t.ups.items())
             lines = self.wrap(ups or "No upgrades", self.small, 268)
             room = max(1, row_height // 16 - 1)    # leave a gap between rows
@@ -689,9 +721,7 @@ class Game:
         self.button((W - 194, H - 46, 180, 36), "To combat", self.start)
 
     def overlay(self, title, lines, hint):
-        shade = pygame.Surface((W, H), pygame.SRCALPHA)
-        shade.fill((24, 20, 37, 150))
-        self.canvas.blit(shade, (0, 0))
+        self.canvas.dim(BLACK, 150)
         height = 190 + len(lines) * 26
         top = max(40, (H - height) // 2)
         self.panel((80, top, W - 160, height))
@@ -716,6 +746,7 @@ class Game:
         self.text("Tank Roguelike", (W / 2, 80), self.big, ui["gold"], centred=True, shadow=True)
         self.button((W / 2 - 250, 140, 240, 48), "New run", self.new_run)
         self.button((W / 2 + 10, 140, 240, 48), "Past Saves", self.open_past)
+        self.text("F11: fullscreen", (W - 12 - self.small.size("F11: fullscreen")[0], 12), self.small, ui["muted"])
         self.text("Saved runs", (80, 218), self.title, ui["muted"])
         if not self.saved:
             self.text("No saved runs yet", (W / 2, 300), centred=True, colour=ui["muted"])
@@ -808,7 +839,8 @@ class Game:
 
     def draw(self):
         self.buttons, self.hovers = [], []
-        self.canvas.fill(self.ui["background"])
+        self.fit_window()
+        self.screen.fill(self.ui["background"])
         if self.state == "style":
             self.draw_style_choice()
         elif self.state == "menu":
@@ -845,12 +877,6 @@ class Game:
         if self.save_failed and self.state not in ("menu", "past", "past_detail", "style"):
             message = "Could not save"
             self.text(message, (W - 12 - self.small.size(message)[0], 12), self.small, (255, 90, 100), shadow=True)
-        sw, sh = self.screen.get_size()
-        scale = min(sw / W, sh / H)
-        size = (int(W * scale), int(H * scale))
-        self.view = (scale, (sw - size[0]) // 2, (sh - size[1]) // 2)
-        self.screen.fill(BLACK)
-        self.screen.blit(pygame.transform.scale(self.canvas, size), self.view[1:])
         pygame.display.flip()
 
     def run(self):
@@ -861,7 +887,11 @@ class Game:
                 if event.type == pygame.QUIT:
                     running = False
                 elif event.type == pygame.KEYDOWN:
-                    self.key(event.key)
+                    alt_enter = event.key == pygame.K_RETURN and event.mod & pygame.KMOD_ALT
+                    if event.key == pygame.K_F11 or alt_enter:
+                        self.toggle_fullscreen()
+                    else:
+                        self.key(event.key)
                 elif event.type == pygame.MOUSEBUTTONDOWN:
                     self.click(event.pos, event.button)
                 elif event.type == pygame.MOUSEMOTION:

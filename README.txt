@@ -3,6 +3,8 @@ Tank Roguelike
 Setup:  pip install -r requirements.txt   (pygame-ce also works)
 Run:    python main.py
 
+Screen:     F11 or Alt+Enter switches fullscreen. Set "fullscreen": true in settings/settings.json
+            to start that way. Retro pixel is sharpest at 960x720, 1920x1080, 2560x1440 and 3840x2160.
 Menu:       start a new run, load or delete a saved one, or look at Past Saves (lost runs)
 Saving:     automatic at the start of each shop and whenever a level is won or a life is lost.
             Quitting at any other time goes back to the last of these. Files are in saves/.
@@ -32,4 +34,5 @@ python/
     core.py      combat and AI          upgrades.py  shop and rewards
     levelmap.py  the branching level map    saves.py  save files and Past Saves
     gfx.py       retro pixel look       toy.py       toy box look (chosen at the start of each run)
+    canvas.py    fits the screens to the window's size
     audio.py     sounds                 __init__.py  where the settings and save folders are

@@ -6,16 +6,19 @@ import pygame
 from .core import CFG, TILE
 from .gfx import look_of
 
-U = 1 / 1.5                      # game units per map pixel; the map is smoothed when scaled down
 INK = (38, 40, 52)
 
 
 class SmoothFont:
-    def __init__(self, size):
-        self.font = pygame.font.SysFont("arialroundedmtbold,nunito,segoeui,helvetica,arial", size, bold=True)
+    def __init__(self, size, scale):
+        self.scale = scale
+        self.font = pygame.font.SysFont("arialroundedmtbold,nunito,segoeui,helvetica,arial",
+                                        max(1, round(size * scale)), bold=True)
 
     def size(self, message):
-        return self.font.size(message)
+        """In layout units, like every other position."""
+        w, h = self.font.size(message)
+        return w / self.scale, h / self.scale
 
     def render(self, message, antialias, colour):
         return self.font.render(message, True, colour)
@@ -32,51 +35,100 @@ class ToyStyle:
 
     def __init__(self, art):
         self.art, self.ui = art, art["ui_toy"]
-        self.small, self.font = SmoothFont(15), SmoothFont(18)
-        self.title, self.body, self.big = SmoothFont(19), SmoothFont(16), SmoothFont(46)
         self.cache = {}
-        self.floor = None
+        self.ground, self.ground_key = None, None
+        self.tile = 72                   # screen pixels per map tile
+        self.resize(1)
+
+    def resize(self, scale):
+        """Get ready to draw at a new number of screen pixels per layout unit."""
+        self.scale = scale
+        self.small, self.font = SmoothFont(15, scale), SmoothFont(18, scale)
+        self.title, self.body, self.big = SmoothFont(19, scale), SmoothFont(16, scale), SmoothFont(46, scale)
+        self.cache.clear()
 
     # ---- menus ----
+    def smooth(self, key, size, around, paint):
+        """An image painted at twice its size and shrunk, so curves have smooth edges."""
+        if key not in self.cache:
+            big = pygame.Surface((size[0] * 2, size[1] * 2), pygame.SRCALPHA)
+            big.fill((*around, 0))       # so soft edges keep this colour
+            paint(big)
+            self.cache[key] = pygame.transform.smoothscale(big, size)
+        return self.cache[key]
+
     def panel(self, canvas, rect, fill=None, border=None):
-        x, y, w, h = rect
-        pygame.draw.rect(canvas, shade(self.ui["background"], -0.4), (x + 2, y + 5, w, h), border_radius=14)
-        pygame.draw.rect(canvas, border or self.ui["border"], rect, border_radius=14)
-        pygame.draw.rect(canvas, fill or self.ui["panel"], (x + 4, y + 4, w - 8, h - 8), border_radius=11)
+        x, y, w, h = canvas.box(rect)
+        fill, border = tuple(fill or self.ui["panel"]), tuple(border or self.ui["border"])
+        s = canvas.scale
+
+        def paint(big):
+            def layer(colour, left, top, width, height, radius):
+                pygame.draw.rect(big, colour, [round(v * 2) for v in (left, top, width, height)],
+                                 border_radius=round(radius * s * 2))
+            layer(shade(self.ui["background"], -0.4), 2 * s, 5 * s, w, h, 14)
+            layer(border, 0, 0, w, h, 14)
+            layer(fill, 4 * s, 4 * s, w - 8 * s, h - 8 * s, 11)
+
+        size = (w + round(2 * s), h + round(5 * s))
+        canvas.surface.blit(self.smooth(("panel", w, h, fill, border), size, border, paint), (x, y))
 
     def corners(self, canvas, rect, first, second):
         x, y, w, h = rect
-        s = 28
+        s, size = 28, round(28 * canvas.scale)
         for colour, cx, cy, rounded in (
                 (first, x + 4, y + 4, ("top_left", "bottom_right")),
                 (first, x + 4, y + h - 4 - s, ("bottom_left", "top_right")),
                 (second, x + w - 4 - s, y + 4, ("top_right", "bottom_left")),
                 (second, x + w - 4 - s, y + h - 4 - s, ("bottom_right", "top_left"))):
-            radii = {f"border_{rounded[0]}_radius": 11, f"border_{rounded[1]}_radius": s}
-            pygame.draw.rect(canvas, colour, (cx, cy, s, s), **radii)
+            radii = {f"border_{rounded[0]}_radius": round(22 * canvas.scale),
+                     f"border_{rounded[1]}_radius": size * 2}
+
+            def paint(big, colour=colour, radii=radii):
+                pygame.draw.rect(big, colour, big.get_rect(), **radii)
+
+            canvas.blit(self.smooth(("corner", tuple(colour), rounded), (size, size), colour, paint), cx, cy)
+
+    def path(self, canvas, colour, points, width):
+        """A thick line with smooth edges."""
+        points = [canvas.at(*p) for p in points]
+        half = max(1.0, width * canvas.scale / 2)
+        left, right = [], []
+        for i, (x, y) in enumerate(points):
+            (ax, ay), (bx, by) = points[max(0, i - 1)], points[min(len(points) - 1, i + 1)]
+            length = math.hypot(bx - ax, by - ay) or 1
+            nx, ny = -(by - ay) / length * half, (bx - ax) / length * half
+            left.append((x + nx, y + ny))
+            right.append((x - nx, y - ny))
+        outline = left + right[::-1]
+        pygame.draw.polygon(canvas.surface, colour, outline)
+        pygame.draw.aalines(canvas.surface, colour, True, outline)
 
     def tank_icon(self, canvas, look, x, y, zoom=2):
-        for img in self.tank_images(look, 14 * zoom, -math.pi / 2, -math.pi / 2):
-            canvas.blit(img, (x - img.get_width() // 2, y - img.get_height() // 2))
+        for img in self.tank_images(look, round(14 * zoom * canvas.scale), -math.pi / 2, -math.pi / 2):
+            canvas.blit_centred(img, x, y)
 
     def map_node(self, canvas, x, y, r, first, second, border):
         """A level on the map, split diagonally when it has two categories."""
-        r = round(r)
+        r = round(r * canvas.scale)
         key = ("node", r, tuple(first), tuple(second), tuple(border))
         if key not in self.cache:
-            big, inner = r * 3, r * 3 - 12           # drawn at three times the size, then smoothed
+            edge = round(12 * canvas.scale)
+            big, inner = r * 3, r * 3 - edge         # drawn at three times the size, then smoothed
             face = pygame.Surface((big * 2, big * 2), pygame.SRCALPHA)
             face.fill(first)
             pygame.draw.polygon(face, second, ((0, 0), (big * 2, 0), (big * 2, big * 2)))
             mask = pygame.Surface(face.get_size(), pygame.SRCALPHA)
             pygame.draw.circle(mask, (255, 255, 255, 255), (big, big), inner)
             face.blit(mask, (0, 0), special_flags=pygame.BLEND_RGBA_MIN)
-            surf = pygame.Surface((big * 2, big * 2 + 12), pygame.SRCALPHA)
-            pygame.draw.circle(surf, shade(self.ui["background"], -0.4), (big, big + 10), big)
+            surf = pygame.Surface((big * 2, big * 2 + edge), pygame.SRCALPHA)
+            surf.fill((*border, 0))
+            pygame.draw.circle(surf, shade(self.ui["background"], -0.4), (big, big + edge * 5 // 6), big)
             pygame.draw.circle(surf, border, (big, big), big)
             surf.blit(face, (0, 0))
-            self.cache[key] = pygame.transform.smoothscale(surf, (r * 2, r * 2 + 4))
-        canvas.blit(self.cache[key], (round(x) - r, round(y) - r))
+            self.cache[key] = pygame.transform.smoothscale(surf, (r * 2, r * 2 + edge // 3))
+        x, y = canvas.at(x, y)
+        canvas.surface.blit(self.cache[key], (round(x) - r, round(y) - r))
 
     # ---- tanks ----
     def tank_images(self, look, size, heading, aim):
@@ -88,18 +140,25 @@ class ToyStyle:
             if key not in self.cache:
                 if len(self.cache) > 3000:
                     self.cache.clear()
-                base = self.draw_part(part, look)
-                self.cache[key] = pygame.transform.rotozoom(base, -step * 5, size / 96)
+                times = math.ceil(size / 96)       # never enlarged, which would blur it
+                base = self.draw_part(part, look, times)
+                self.cache[key] = pygame.transform.rotozoom(base, -step * 5, size / 96 / times)
             images.append(self.cache[key])
         return images
 
-    def draw_part(self, part, look):
-        """A part on a 144 pixel square where the hull is 96 wide, facing right."""
-        surf = pygame.Surface((144, 144), pygame.SRCALPHA)
+    def draw_part(self, part, look, times):
+        """A part on a 144 pixel square where the hull is 96 wide, facing right. All sizes are multiplied."""
+        surf = pygame.Surface((144 * times, 144 * times), pygame.SRCALPHA)
         body, high, track = look["body"], look["highlight"], look["tracks"]
 
+        def rect(colour, x, y, w, h, radius):
+            pygame.draw.rect(surf, colour, [v * times for v in (x, y, w, h)], border_radius=radius * times)
+
         def box(colour, x, y, w, h, radius):
-            pygame.draw.rect(surf, colour, (x + 24, y + 24, w, h), border_radius=radius)
+            rect(colour, x + 24, y + 24, w, h, radius)
+
+        def disc(colour, x, y, r):
+            pygame.draw.circle(surf, colour, (x * times, y * times), r * times)
 
         if part == "hull":
             for top in (0, 70):
@@ -112,65 +171,84 @@ class ToyStyle:
             box(body, 7, 17, 82, 52, 21)
             box(high, 16, 21, 60, 12, 6)
         else:
-            pygame.draw.rect(surf, INK, (72, 60, 68, 24), border_radius=8)
-            pygame.draw.rect(surf, shade(body, -0.15), (72, 64, 64, 16), border_radius=5)
-            pygame.draw.rect(surf, high, (126, 62, 11, 20), border_radius=4)
-            pygame.draw.circle(surf, INK, (72, 72), 29)
-            pygame.draw.circle(surf, shade(body, -0.2), (72, 72), 25)
-            pygame.draw.circle(surf, body, (72, 70), 23)
-            pygame.draw.circle(surf, high, (66, 63), 10)
-            pygame.draw.circle(surf, (255, 255, 255), (63, 60), 4)
+            rect(INK, 72, 60, 68, 24, 8)
+            rect(shade(body, -0.15), 72, 64, 64, 16, 5)
+            rect(high, 126, 62, 11, 20, 4)
+            disc(INK, 72, 72, 29)
+            disc(shade(body, -0.2), 72, 72, 25)
+            disc(body, 72, 70, 23)
+            disc(high, 66, 63, 10)
+            disc((255, 255, 255), 63, 60, 4)
         return surf
 
     # ---- the battlefield ----
-    def new_world(self, grid):
-        return pygame.Surface((round(grid.w * TILE / U), round(grid.h * TILE / U)))
-
-    def show_world(self, canvas, w, area):
+    def show_world(self, canvas, area, combat, effects, laser):
+        """Draw the battlefield in an area. Returns (layout units per game unit, x, y)."""
+        grid = combat.grid
         ax, ay, aw, ah = area
-        ww, wh = w.get_size()
-        scale = min(aw / ww, ah / wh)
-        size = (int(ww * scale), int(wh * scale))
-        x, y = ax + (aw - size[0]) // 2, ay + (ah - size[1]) // 2
-        pygame.draw.rect(canvas, self.ui["border"], (x - 6, y - 6, size[0] + 12, size[1] + 12), border_radius=12)
-        canvas.blit(pygame.transform.smoothscale(w, size), (x, y))
-        return scale / U, x, y
+        # a whole number of pixels, so tiles meet exactly
+        self.tile = max(2, int(min(aw / grid.w, ah / grid.h) * canvas.scale))
+        w, h = grid.w * self.tile / canvas.scale, grid.h * self.tile / canvas.scale
+        x, y = ax + (aw - w) / 2, ay + (ah - h) / 2
+        self.panel(canvas, (x - 6, y - 6, w + 12, h + 12), self.ui["border"])
+        left, top = canvas.at(x, y)
+        inside = pygame.Rect(round(left), round(top), grid.w * self.tile, grid.h * self.tile)
+        self.draw_world(canvas.surface.subsurface(inside), combat, effects, laser)
+        return self.tile / TILE / canvas.scale, x, y
 
-    def floor_for(self, w, grid):
-        if not self.floor or self.floor[0] != w.get_size():
-            surf, t = pygame.Surface(w.get_size()), TILE / U
+    def disc(self, w, colour, x, y, r, width=0):
+        """A smooth circle, or a ring of the given width, at a point in pixels."""
+        r, width = round(r * 4) / 4, round(width)
+        half = math.ceil(r) + 1
+
+        def paint(big):
+            pygame.draw.circle(big, colour, (half * 2, half * 2), r * 2, width * 2)
+
+        img = self.smooth(("disc", tuple(colour), r, width), (half * 2, half * 2), colour[:3], paint)
+        w.blit(img, (round(x) - half, round(y) - half))
+
+    def block(self, w, cell, colour):
+        t = self.tile
+        k = t / 72                        # the sizes below are for a tile 72 pixels wide
+
+        def paint(big):
+            def layer(shown, x, y, width, height, radius):
+                pygame.draw.rect(big, shown, [round(v * k * 2) for v in (x, y, width, height)],
+                                 border_radius=round(radius * k * 2))
+            layer(shade(self.art["toy_floor"], -0.3), 6, 9, 70, 70, 14)
+            layer(INK, 0, 0, 72, 72, 14)
+            layer(shade(colour, -0.3), 3, 3, 66, 66, 12)
+            layer(colour, 3, 3, 66, 55, 12)
+            layer(shade(colour, 0.35), 10, 8, 52, 9, 4)
+
+        img = self.smooth(("block", t, tuple(colour)), (math.ceil(76 * k), math.ceil(79 * k)), INK, paint)
+        w.blit(img, (cell[0] * t, cell[1] * t))
+
+    def ground_for(self, size, grid):
+        """The floor and the permanent walls, redrawn only when they change."""
+        key = (size, frozenset(grid.walls))
+        if self.ground_key != key:
+            surf, t = pygame.Surface(size), self.tile
             mat = self.art["toy_floor"]
             surf.fill(mat)
             for x in range(grid.w):
                 for y in range(grid.h):
                     if (x + y) % 2:
-                        pygame.draw.rect(surf, shade(mat, 0.07), (x * t, y * t, t + 1, t + 1))
-                    pygame.draw.circle(surf, shade(mat, -0.08), ((x + 0.5) * t, (y + 0.5) * t), 4)
-            self.floor = (w.get_size(), surf)
-        return self.floor[1]
-
-    def block(self, w, cell, colour):
-        t = TILE / U
-        x, y = cell[0] * t, cell[1] * t
-        pygame.draw.rect(w, shade(self.art["toy_floor"], -0.3), (x + 6, y + 9, t - 2, t - 2), border_radius=14)
-        pygame.draw.rect(w, INK, (x, y, t, t), border_radius=14)
-        pygame.draw.rect(w, shade(colour, -0.3), (x + 3, y + 3, t - 6, t - 6), border_radius=12)
-        pygame.draw.rect(w, colour, (x + 3, y + 3, t - 6, t - 17), border_radius=12)
-        pygame.draw.rect(w, shade(colour, 0.35), (x + 10, y + 8, t - 20, 9), border_radius=4)
+                        surf.fill(shade(mat, 0.07), (x * t, y * t, t, t))
+                    self.disc(surf, shade(mat, -0.08), (x + 0.5) * t, (y + 0.5) * t, t / 18)
+            for c in sorted(grid.walls):  # left to right, so a wall covers its neighbour's shadow
+                self.block(surf, c, self.art["toy_wall"])
+            self.ground, self.ground_key = surf, key
+        return self.ground
 
     def draw_world(self, w, combat, effects, laser):
-        grid = combat.grid
-        w.blit(self.floor_for(w, grid), (0, 0))
-        for c in grid.walls:
-            self.block(w, c, self.art["toy_wall"])
-        for c, city in grid.temp.items():
+        grid, d = combat.grid, self.tile / TILE      # d is screen pixels per game unit
+        w.blit(self.ground_for(w.get_size(), grid), (0, 0))
+        for c, city in sorted(grid.temp.items()):
             self.block(w, c, self.art["toy_city_wall" if city else "toy_temp_wall"])
 
-        def at(x, y):
-            return x / U, y / U
-
-        def dot(colour, x, y, r):
-            pygame.draw.circle(w, colour, at(x, y), r / U)
+        def dot(colour, x, y, r, width=0):
+            self.disc(w, colour, x * d, y * d, r * d, max(1, width * d) if width else 0)
 
         for x, y in combat.scraps:
             dot(INK, x, y, 9)
@@ -185,36 +263,49 @@ class ToyStyle:
         for x, y in laser:
             dot((235, 50, 60), x, y, 1.6)
 
-        overlay = pygame.Surface(w.get_size(), pygame.SRCALPHA)
         for tank in combat.tanks:                # soft shadows under every tank
-            pygame.draw.circle(overlay, (0, 0, 0, 55), at(tank.x + 3, tank.y + 5), tank.r * 1.05 / U)
-        w.blit(overlay, (0, 0))
+            dot((0, 0, 0, 55), tank.x + 3, tank.y + 5, tank.r * 1.05)
         for tank in combat.tanks:
-            size = max(8, round(tank.size / U))
+            size = max(8, round(tank.size * d))
             for img in self.tank_images(look_of(self.art, tank), size, tank.heading, tank.aim):
-                w.blit(img, (tank.x / U - img.get_width() / 2, tank.y / U - img.get_height() / 2))
+                w.blit(img, (round(tank.x * d - img.get_width() / 2), round(tank.y * d - img.get_height() / 2)))
             for i in range(min(tank.armour, 3)):
-                pygame.draw.circle(w, (225, 232, 244), at(tank.x, tank.y), (tank.r * 1.3 + i * 4) / U, 3)
+                dot((225, 232, 244), tank.x, tank.y, tank.r * 1.3 + i * 4, 2)
         for b in combat.bullets:
             dot(INK, b.x, b.y, b.r + 1.5)
             dot(CFG["bullet_colour"], b.x, b.y, b.r)
             dot((245, 248, 255), b.x - b.r * 0.3, b.y - b.r * 0.3, b.r * 0.35)
 
-        overlay.fill((0, 0, 0, 0))
         for tank in combat.tanks:
-            if not tank.shield:
-                continue
-            r = (tank.r + 10) / U
-            x, y = at(tank.x, tank.y)
+            r = tank.r + 10
             if tank.shield == "front":
-                pts = [(x + math.cos(tank.aim + k * math.pi / 18) * r,
-                        y + math.sin(tank.aim + k * math.pi / 18) * r) for k in range(-6, 7)]
-                pygame.draw.lines(overlay, (120, 220, 255, 230), False, pts, 9)
-            else:
-                pygame.draw.circle(overlay, (120, 220, 255, 70), (x, y), r)
-                pygame.draw.circle(overlay, (200, 244, 255, 220), (x, y), r, 4)
+                self.arc(w, (120, 220, 255, 230), tank.x * d, tank.y * d, r * d, tank.aim, 6 * d)
+            elif tank.shield:
+                dot((120, 220, 255, 70), tank.x, tank.y, r)
+                dot((200, 244, 255, 220), tank.x, tank.y, r, 2.7)
         for x, y, radius, life in effects:
-            spread, fade = radius * (1 - life / 0.6), int(255 * min(1, life / 0.3))
-            pygame.draw.circle(overlay, (255, 130, 50, fade * 2 // 3), at(x, y), spread / U)
-            pygame.draw.circle(overlay, (255, 230, 110, fade), at(x, y), spread * 0.6 / U)
-        w.blit(overlay, (0, 0))
+            spread, fade = radius * (1 - life / 0.6) * d, int(255 * min(1, life / 0.3))
+            self.burst(w, x * d, y * d, spread, fade)
+
+    def layer(self, w, x, y, r, around, paint):
+        """Something that changes every frame, painted on a small layer and smoothed."""
+        half = math.ceil(r) + 1
+        big = pygame.Surface((half * 4, half * 4), pygame.SRCALPHA)
+        big.fill((*around, 0))
+        paint(big, half * 2)
+        w.blit(pygame.transform.smoothscale(big, (half * 2, half * 2)), (round(x) - half, round(y) - half))
+
+    def arc(self, w, colour, x, y, r, aim, width):
+        def paint(big, mid):
+            points = []
+            for edge, turns in ((r + width / 2, range(-6, 7)), (r - width / 2, range(6, -7, -1))):
+                points += [(mid + math.cos(aim + step * math.pi / 18) * edge * 2,
+                            mid + math.sin(aim + step * math.pi / 18) * edge * 2) for step in turns]
+            pygame.draw.polygon(big, colour, points)
+        self.layer(w, x, y, r + width, colour[:3], paint)
+
+    def burst(self, w, x, y, spread, fade):
+        def paint(big, mid):
+            pygame.draw.circle(big, (255, 130, 50, fade * 2 // 3), (mid, mid), spread * 2)
+            pygame.draw.circle(big, (255, 230, 110, fade), (mid, mid), spread * 1.2)
+        self.layer(w, x, y, spread, (255, 130, 50), paint)
