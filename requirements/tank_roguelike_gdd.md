@@ -28,6 +28,10 @@ The map is an endless radial tree of randomly generated levels, with each of the
 - Before the player selects the level, they can see a preview of the map and the tanks they will face. Hovering over a tank shows a tooltip explaining each of its upgrades
 - The player can go to any level that they can see (including those they have beaten), where after beating certain levels the next in the tree are revealed
 - The branches can merge into each other, where a level is only revealed once all of its prerequisites are completed
+    - A merge with only some of its prerequisites completed is shown as a locked marker, without a preview
+- Around 2 in 3 levels lead to two more levels and the rest lead to one, with around 1 in 10 levels being a merge of two neighbouring branches. There are at most _6P_ levels at Position _P_, so forks become rarer once this limit is reached (from around Position 5). All three values are defined in settings.json
+- A merged level has the categories of both branches. Each path out of it carries on with one of its categories
+- The Shop phase is skipped when replaying a level that has been beaten
 - Some levels are "boss" levels with at least one tank that is particularly powerful
 - The player starts each run with 3 gold, which does not count towards _T_ or total gold earned
 - The starting level is always a basic level with tanks with no upgrades and the Shop phase before going into it is skipped
@@ -71,7 +75,7 @@ Category colours are rgb values as such:
 
 A re-roll mechanic will be one of the basic upgrades, although once a slot has been bought it will not be re-rolled (so if the player picks the second slot in row 1, a re-roll will keep that slot as greyed out, effectively limiting the player to max 6 upgrades per Shop).
 
-If a player dies in Combat, they go to the Map, then immediately to Combat, skipping the Shop stage.
+If a player dies in Combat, they go to the Map, then immediately to Combat, skipping the Shop stage. Only the level they lost can be picked until they beat it.
 
 ### 3.3.1 Combat - Basics
 
@@ -162,18 +166,20 @@ Bullets make little explosions sounds when they fire or hit something Clicking i
 
 ### 8. Game Save
 
-Progress is autosaved at the start of each Shop or when they lose a life. The data is saved in an XML and can be picked up later if the player exits the game. The autosave is named using the time and date the round was started and when opening the game the player can load a save, delete a save, or start a new one.
+Progress is autosaved at the start of each Shop, when they win a level (including replays) or when they lose a life. If the player exits at any other time, including during Combat, the run goes back to the last autosave and no life is lost. The data is saved in an XML and can be picked up later if the player exits the game. The autosave is named using the time and date the round was started and when opening the game the player can load a save, delete a save, or start a new one.
 
 If a player loses, they are kicked out, the save is put into a _Past Saves_ menu and cannot be loaded in future. This is done before the _You Lose_ menu is displayed, so exiting that menu loses the round immediately
 
 The _Past Saves_ menu shows each lost save in a set of tiles, and clicking each tile opens information about:
 
-- All upgrades taken by the player
+- All upgrades the player still had when they lost (not those sold or destroyed)
 - The number of levels the player defeated
 - The total gold earned by the player
 - The total number of enemy tanks the player defeated
 - The total number of boss tanks the player defeated
 - The highest Level Position the player defeated
+
+Enemy and boss tanks are counted once per level, when it is first beaten. Tanks created by upgrades are not counted.
 
 While a Save needs to contain information about the maps and tanks, a Past Save does not
 

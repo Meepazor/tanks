@@ -2,26 +2,46 @@
 import json
 import math
 import textwrap
-from pathlib import Path
+from datetime import datetime
 
 import pygame
 
-import gfx
-from audio import Audio
-from core import CFG, Combat, Level
-from toy import ToyStyle
-from upgrades import (ACHIEVEMENTS, BY_NAME, CATEGORY_NAMES, UPGRADES, Run, cats, repeatable, roman)
+from python import SETTINGS, gfx, saves
+from python.audio import Audio
+from python.core import CFG, Combat
+from python.levelmap import LevelMap
+from python.toy import ToyStyle
+from python.upgrades import (ACHIEVEMENTS, BY_NAME, CATEGORY_NAMES, UPGRADES, Run, cats, repeatable, roman)
 
-ART = json.loads((Path(__file__).parent / "tanks.json").read_text())
+ART = json.loads((SETTINGS / "tanks.json").read_text())
 STEP = 1 / 120
 W, H = 960, 720                        # everything is laid out on this canvas, then scaled
 WHITE, BLACK = (246, 246, 246), (24, 20, 37)
 ACHIEVEMENT_NAMES = {a["internal_name"]: a["name"] for a in ACHIEVEMENTS}
+MAP_AREA = (0, 60, W, H - 92)          # leaves room for the header, colour key and hints
+RING_GAP, NODE_SIZE = 120, 24          # map distances before zooming
+SAVES_PER_PAGE, PAST_PER_PAGE = 6, 9
+OWNED_PER_PAGE = 21                    # upgrades listed in the shop: 7 rows of 3
+
+
+def mix(a, b, amount):
+    """Colour a blended towards b; amount 0 is all a, 1 is all b."""
+    return tuple(round(x + (y - x) * amount) for x, y in zip(a, b))
+
+
+def theme_name(categories):
+    return " / ".join(CATEGORY_NAMES[c] for c in categories) or "Basic"
 
 
 def upgrade_label(name, n):
     """'Faster Shots', then 'Faster Shots II' and so on."""
-    return BY_NAME[name]["name"] + (f" {roman(min(n, 10))}" if n > 1 else "")
+    # a Past Save can list an upgrade that is no longer in upgrades.json
+    shown = BY_NAME[name]["name"] if name in BY_NAME else name.replace("_", " ").title()
+    return shown + (f" {roman(min(n, 10))}" if n > 1 else "")
+
+
+def when(started):
+    return started.strftime("%d %b %Y  %H:%M")
 
 
 class Game:
@@ -38,7 +58,9 @@ class Game:
         self.view = (1, 0, 0)          # canvas scale and offset in the window
         self.world_view = (1, 0, 0)    # world scale and offset on the canvas
         self.buttons, self.hovers = [], []
-        self.new_run()
+        self.save_failed = False
+        self.owned_page = 0               # page of owned upgrades shown in the shop
+        self.open_menu()
 
     # ---- look ----
     @property
@@ -53,23 +75,95 @@ class Game:
     def choose_style(self, style):
         self.style = style
         self.prepare()
-        self.state = "preview"
+        self.open_map()
+
+    # ---- menu and saves ----
+    def open_menu(self, page=0):
+        self.saved = saves.list_saves()
+        self.page = max(0, min(page, (len(self.saved) - 1) // SAVES_PER_PAGE))
+        self.confirm = None               # (name, is it a Past Save) while asking about a delete
+        self.state = "menu"
+
+    def open_past(self, page=0):
+        self.past = saves.list_past()
+        self.page = max(0, min(page, (len(self.past) - 1) // PAST_PER_PAGE))
+        self.confirm = None
+        self.state = "past"
+
+    def ask_delete(self, name, past=False):
+        self.confirm = (name, past)
+
+    def delete_confirmed(self):
+        name, past = self.confirm
+        try:
+            saves.delete(name, past)
+        except OSError:
+            pass                          # it stays in the list, so the player can try again
+        (self.open_past if past else self.open_menu)(self.page)
+
+    def show_past(self, past_save):
+        self.past_shown = past_save
+        self.state = "past_detail"
+
+    def as_save(self, in_shop=False):
+        return saves.Save(self.save_name, self.started, self.style.name, self.run_state, self.map,
+                          self.node, self.lost, in_shop)
+
+    def autosave(self, in_shop=False):
+        try:
+            saves.save(self.as_save(in_shop))
+            self.save_failed = False
+        except OSError:
+            self.save_failed = True
+
+    def load_run(self, name):
+        try:
+            save = saves.load(name)
+        except saves.SaveError:
+            self.open_menu(self.page)     # the list now shows it as unreadable
+            return
+        self.save_name, self.started, self.save_failed = name, save.started, False
+        self.style = next((s for s in self.styles if s.name == save.style), self.styles[0])
+        self.run_state, self.map, self.lost = save.run, save.map, save.lost
+        self.map_zoom = 1.0
+        self.select(save.node)
+        if save.in_shop:
+            self.state = "shop"
+        else:
+            self.open_map()
 
     # ---- run flow ----
     def new_run(self):
+        self.started = datetime.now()
+        self.save_name, self.save_failed = saves.new_name(self.started), False
         self.run_state = Run(CFG["player_lives"], gold=CFG["starting_gold"])
-        self.position = 0
-        self.new_level()
+        self.map = LevelMap(self.run_state.enemy_budget)
+        self.lost = None                  # the level that must be retried after losing a life
+        self.map_zoom = 1.0
+        self.select(self.map.start)
         self.state = "style"              # pick a look at the start of each run
 
-    def new_level(self):
-        self.level = Level(self.position, self.run_state.enemy_budget)
+    def open_map(self):
+        self.map_centre = list(self.map_point(self.node))
+        self.drag = None                  # [last mouse position, distance moved]
+        self.state = "map"
+
+    def can_visit(self, node):
+        return bool(node.level) and self.lost in (None, node)
+
+    def select(self, node):
+        self.node, self.level = node, node.level
         self.prepare()
         self.state = "preview"
+
+    def skips_shop(self):
+        """The start, replays and retries go straight to combat."""
+        return self.node is self.map.start or self.node.beaten or self.lost is self.node
 
     def prepare(self):
         self.combat = Combat(self.level, self.run_state)
         self.effects, self.track_timer, self.end_timer = [], 0, 0
+        self.settled = False              # has the result of this fight been counted and saved?
         self.world = self.style.new_world(self.level.grid)
 
     def start(self):
@@ -77,39 +171,85 @@ class Game:
         self.state = "play"
 
     def leave_preview(self):
-        if self.position == 0:
+        if self.skips_shop():
             self.start()
         else:
             self.run_state.open_shop()
             self.state = "shop"
+            self.autosave(in_shop=True)
 
-    def finish(self):
+    def settle(self):
+        """Count and save the result at once, so quitting during the last explosion cannot undo it."""
         run, combat = self.run_state, self.combat
+        self.settled = True
         if combat.result == "won":
+            self.scraps_paid, self.first_win = combat.stats["scraps"], not self.node.beaten
             bosses = sum(t.boss for t in combat.originals)
             self.rows, self.new_achievements = run.reward(
                 self.level.key, len(combat.originals), bosses, combat.start_gold,
                 combat.stats["scraps"], combat.achievements())
-            self.state = "won"
+            # after the rewards, so new levels are built from the updated total
+            self.revealed = self.map.beat(self.node, run.enemy_budget)
+            self.lost = None
         else:
             run.lives -= 1
-            self.state = "died" if run.lives > 0 else "over"
+            self.lost = self.node
+            if run.lives <= 0:            # before You Lose is shown, so closing the game cannot undo it
+                try:
+                    saves.retire(self.as_save())
+                    self.save_failed = False
+                except OSError:
+                    self.save_failed = True
+                return
+        self.autosave()
+
+    def finish(self):
+        """Show the result once the final explosion has been seen."""
+        if self.combat.result == "won":
+            late = self.combat.stats["scraps"] - self.scraps_paid
+            if late and self.first_win:   # scraps collected after the last enemy fell
+                self.run_state.pay_scraps(self.rows, late)
+                self.autosave()
+            self.state = "won"
+        else:
+            self.state = "died" if self.run_state.lives > 0 else "over"
 
     def advance_screen(self):
-        if self.state == "preview":
+        if self.state == "map":
+            target = self.lost or (None if self.map.start.beaten else self.map.start)
+            if target:                    # only when there is just one choice
+                self.select(target)
+        elif self.state == "preview":
             self.leave_preview()
-        elif self.state in ("shop", "died"):
+        elif self.state == "shop":
             self.start()
         elif self.state == "paused":
             self.state = "play"
-        elif self.state == "won":
-            self.position += 1
-            self.new_level()
+        elif self.state in ("won", "died"):
+            self.open_map()
         elif self.state == "over":
-            self.new_run()
+            self.open_menu()
 
     # ---- input ----
+    def menu_key(self, key):
+        if key == pygame.K_ESCAPE:
+            self.audio.play("click")
+            if self.confirm:
+                self.confirm = None
+            elif self.state == "past_detail":
+                self.state = "past"
+            elif self.state in ("past", "style"):
+                self.open_menu()
+        elif self.state == "style":
+            for style, choice in zip(self.styles, (pygame.K_1, pygame.K_2)):
+                if key == choice:
+                    self.audio.play("click")
+                    self.choose_style(style)
+
     def key(self, key):
+        if self.state in ("menu", "past", "past_detail", "style"):
+            self.menu_key(key)
+            return
         p = self.combat.player
         if self.state == "play":
             if key == pygame.K_ESCAPE:
@@ -119,12 +259,6 @@ class Game:
             elif key in (pygame.K_LSHIFT, pygame.K_RSHIFT):
                 self.combat.dash(p)
             return
-        if self.state == "style":
-            for style, choice in zip(self.styles, (pygame.K_1, pygame.K_2)):
-                if key == choice:
-                    self.audio.play("click")
-                    self.choose_style(style)
-            return
         if key in (pygame.K_RETURN, pygame.K_SPACE):
             self.audio.play("click")
             self.advance_screen()
@@ -132,24 +266,42 @@ class Game:
             if key == pygame.K_ESCAPE:
                 self.state = "play"
             elif key == pygame.K_q:
-                self.new_run()
-        elif CFG["debug_keys"] and self.state in ("preview", "shop"):
-            run = self.run_state
-            if key == pygame.K_g:
-                run.gold += 10
-            elif self.state == "preview":
-                if key in (pygame.K_UP, pygame.K_DOWN):
-                    self.position = max(0, self.position + (1 if key == pygame.K_UP else -1))
-                    self.new_level()
-                elif key == pygame.K_t:
-                    run.enemy_gold += 5
-                    self.new_level()
-                elif key == pygame.K_r:
-                    self.new_level()
+                self.audio.play("click")
+                self.open_menu()
+        elif self.state == "preview" and key == pygame.K_ESCAPE:
+            self.audio.play("click")
+            self.open_map()
+        elif self.state == "map" and key == pygame.K_ESCAPE:
+            self.audio.play("click")
+            self.open_menu()
+        elif CFG["debug_keys"]:
+            self.debug_key(key)
+
+    def debug_key(self, key):
+        run = self.run_state
+        if key == pygame.K_g and self.state in ("map", "preview", "shop"):
+            run.gold += 10
+        elif self.state == "map" and key == pygame.K_b:       # beat the level under the pointer
+            node = self.node_at(self.canvas_point(pygame.mouse.get_pos()))
+            if node and self.can_visit(node) and not node.beaten:
+                level = node.level
+                run.reward(level.key, len(level.enemies), sum(boss for _, _, boss, _ in level.enemies),
+                           run.gold, 0, [])
+                self.map.beat(node, run.enemy_budget)
+                self.lost = None
+                self.autosave()
+        elif self.state == "preview" and not self.node.beaten and key in (pygame.K_t, pygame.K_r):
+            if key == pygame.K_t:
+                run.enemy_gold += 5
+            self.map.reveal(self.node, run.enemy_budget)
+            self.select(self.node)
+
+    def canvas_point(self, pos):
+        scale, ox, oy = self.view
+        return (pos[0] - ox) / scale, (pos[1] - oy) / scale
 
     def click(self, pos, button):
-        scale, ox, oy = self.view
-        x, y = (pos[0] - ox) / scale, (pos[1] - oy) / scale
+        x, y = self.canvas_point(pos)
         if self.state == "play":
             self.combat.player.aim = self.aim_from(pos)
             if button in (1, 3):
@@ -164,6 +316,63 @@ class Game:
                     self.audio.play("click")
                     action()
                     break
+            else:
+                if self.state == "map":
+                    self.drag = [(x, y), 0]
+
+    # ---- moving around the map ----
+    def map_point(self, node, ring=None, angle=None):
+        """Where a level sits on the map, before panning and zooming."""
+        distance = (node.position if ring is None else ring) * RING_GAP
+        angle = node.angle if angle is None else angle
+        return math.cos(angle) * distance, math.sin(angle) * distance
+
+    def on_canvas(self, point):
+        x, y, w, h = MAP_AREA
+        return (x + w / 2 + (point[0] - self.map_centre[0]) * self.map_zoom,
+                y + h / 2 + (point[1] - self.map_centre[1]) * self.map_zoom)
+
+    def node_at(self, point):
+        ax, ay, aw, ah = MAP_AREA
+        if not (ax <= point[0] <= ax + aw and ay <= point[1] <= ay + ah):
+            return None
+        reach = max(12, NODE_SIZE * self.map_zoom)
+        near = [(math.dist(self.on_canvas(self.map_point(n)), point), n.uid) for n in self.map.visible()]
+        distance, uid = min(near)
+        return self.map.nodes[uid] if distance <= reach else None
+
+    def pan(self, dx, dy):
+        """Move the view, but never further out than the furthest visible level."""
+        limit = max(n.position for n in self.map.visible()) * RING_GAP
+        self.map_centre = [max(-limit, min(limit, c - d / self.map_zoom))
+                           for c, d in zip(self.map_centre, (dx, dy))]
+
+    def drag_map(self, pos):
+        if self.state == "map" and self.drag:
+            (x, y), moved = self.drag
+            nx, ny = self.canvas_point(pos)
+            self.drag = [(nx, ny), moved + math.dist((x, y), (nx, ny))]
+            if self.drag[1] > 6:          # a small wobble still counts as a click
+                self.pan(nx - x, ny - y)
+
+    def release(self, pos):
+        if self.state == "map" and self.drag:
+            node = self.node_at(self.canvas_point(pos)) if self.drag[1] <= 6 else None
+            self.drag = None
+            if node and self.can_visit(node):
+                self.audio.play("click")
+                self.select(node)
+
+    def zoom_map(self, steps, pos):
+        if self.state != "map":
+            return
+        x, y = self.canvas_point(pos)
+        cx, cy = self.on_canvas(self.map_centre)
+        old = self.map_zoom
+        self.map_zoom = max(0.3, min(1.6, old * 1.15 ** steps))
+        # keep whatever is under the pointer in place
+        shift = 1 - self.map_zoom / old
+        self.pan((x - cx) * shift, (y - cy) * shift)
 
     def world_point(self, pos):
         scale, ox, oy = self.view
@@ -193,7 +402,9 @@ class Game:
             e[3] -= dt
         self.effects = [e for e in self.effects if e[3] > 0]
         if self.combat.result:
-            self.end_timer += dt      # short pause so the final explosion is seen
+            if not self.settled:
+                self.settle()
+            self.end_timer += dt     # short pause so the final explosion is seen
             if self.end_timer > (3 if self.combat.result == "won" and self.combat.scraps else 0.8):
                 self.finish()
 
@@ -229,12 +440,14 @@ class Game:
 
     def header(self, title):
         run = self.run_state
-        left = sum(e.alive for e in self.combat.enemies)
-        theme = CATEGORY_NAMES.get(self.level.categories, "Basic")
+        place = f"Position {self.level.position} {theme_name(self.level.categories)}"
+        last = f"Enemies {sum(e.alive for e in self.combat.enemies)}"
+        if self.state == "map":
+            place, last = "", f"Levels beaten {run.levels_completed}"
         x = 12
-        for message, colour in ((title, WHITE), (f"Position {self.position} {theme}", self.ui["muted"]),
+        for message, colour in ((title, WHITE), (place, self.ui["muted"]),
                                 (f"Lives {run.lives}", (255, 130, 140)), (f"Gold {run.gold:g}", self.ui["gold"]),
-                                (f"Enemies {left}", (255, 182, 108))):
+                                (last, (255, 182, 108))):
             if message:
                 self.text(message, (x, 9), colour=colour, shadow=True)
                 x += self.font.size(message)[0] + 30
@@ -251,6 +464,82 @@ class Game:
             parts.append("Shift: dash " + ("ready" if p.dash_ready else "used"))
         parts.append("Esc: pause")
         self.text("   ".join(parts), (12, H - 25), self.small, shadow=True)
+
+    def draw_map(self):
+        ui, background = self.ui, self.ui["background"]
+        colours = ART["category_colours"]
+        nodes = self.map.visible()
+        hovered = None if self.drag and self.drag[1] > 6 else self.node_at(self.canvas_point(pygame.mouse.get_pos()))
+        needed = self.map.missing(hovered) if hovered and not hovered.level else []
+        self.canvas.set_clip(MAP_AREA)
+        for node in nodes:                # paths first, so levels sit on top of them
+            for uid, category in node.parents:
+                parent = self.map.nodes[uid]
+                if not parent.level:      # not revealed yet, so do not give it away
+                    continue
+                origin = parent.angle if parent.position else node.angle      # straight out of the start
+                turn = (node.angle - origin + math.pi) % math.tau - math.pi
+                points = [self.on_canvas(self.map_point(None, parent.position + i / 12, origin + turn * i / 12))
+                          for i in range(13)]
+                colour = mix(colours[category], background, 0.25 if parent.beaten else 0.7)
+                pygame.draw.lines(self.canvas, colour, False, points, max(2, round(5 * self.map_zoom)))
+        for node in nodes:
+            x, y = self.on_canvas(self.map_point(node))
+            r = max(8, NODE_SIZE * self.map_zoom * (1.25 if node.boss else 1))
+            fill = [colours[c] for c in node.categories] or [colours["basic"]]
+            open_now = self.can_visit(node)
+            if not node.level:
+                fill = [mix(c, background, 0.75) for c in fill]
+            elif node.beaten or not open_now:
+                fill = [mix(c, background, 0.55) for c in fill]
+            border = WHITE if node is hovered and open_now or node in needed else \
+                ui["gold"] if node.boss else ui["border"]
+            if node is self.lost:
+                border = (255, 90, 100)
+            self.style.map_node(self.canvas, x, y, r, fill[0], fill[-1], border)
+            if node.beaten:
+                tick = [(x - r * 0.4, y), (x - r * 0.1, y + r * 0.3), (x + r * 0.4, y - r * 0.3)]
+                pygame.draw.lines(self.canvas, WHITE, False, tick, max(2, round(r / 6)))
+            elif self.map_zoom > 0.55:
+                self.text(str(node.position) if node.level else "?", (x, y), centred=True, shadow=True)
+        self.canvas.set_clip(None)
+
+        self.header("Map")
+        hint = "Retry the level you lost" if self.lost else "Click a level   Drag: move   Wheel: zoom   Esc: menu"
+        self.text(hint, (12, H - 23), self.small, shadow=True)
+        if CFG["debug_keys"]:
+            self.text("Test: B beat, G gold", (W - 12 - self.small.size("Test: B beat, G gold")[0], H - 23),
+                      self.small, ui["muted"])
+        x = W - 12
+        for c in reversed(CATEGORY_NAMES):       # colour key
+            x -= self.small.size(CATEGORY_NAMES[c])[0]
+            self.text(CATEGORY_NAMES[c], (x, 38), self.small, shadow=True)
+            x -= 20
+            self.canvas.fill(colours[c], (x, 39, 14, 14))
+            x -= 16
+        if hovered:
+            self.draw_map_tooltip(hovered)
+
+    def draw_map_tooltip(self, node):
+        lines = [(f"Position {node.position}" + (" - Boss" if node.boss else ""), self.ui["gold"]),
+                 (theme_name(node.categories), WHITE)]
+        if not node.level:
+            lines.append(("Locked: beat the other level leading here", WHITE))
+        else:
+            lines.append((f"{len(node.level.enemies)} enemy tanks", WHITE))
+            if node.beaten:
+                lines.append(("Beaten - replay for new achievements", self.ui["muted"]))
+            elif not self.can_visit(node):
+                lines.append(("Retry the level you lost first", self.ui["muted"]))
+        x, y = self.on_canvas(self.map_point(node))
+        width = 28 + max(self.small.size(message)[0] for message, _ in lines)
+        height = 24 + 19 * len(lines)
+        gap = NODE_SIZE * 1.25 * self.map_zoom + 12
+        y = y - gap - height if y - gap - height > MAP_AREA[1] else y + gap      # above, or below if no room
+        x = max(4, min(W - width - 8, x - width / 2))
+        self.panel((x, y, width, height))
+        for i, (message, colour) in enumerate(lines):
+            self.text(message, (x + 14, y + 13 + i * 19), self.small, colour)
 
     def draw_preview(self):
         self.header("Preview")
@@ -277,10 +566,11 @@ class Game:
             elsewhere = set().union(*run.earned_achievements.values(), set()) - here
             for y, label, names in ((656, "Earned here: ", here), (674, "Elsewhere: ", elsewhere)):
                 message = label + (", ".join(sorted(ACHIEVEMENT_NAMES[n] for n in names)) or "none")
-                self.text(self.wrap(message, self.small, 760)[0], (12, y), self.small, self.ui["muted"])
-        self.button((W - 170, H - 44, 156, 36), "Continue", self.leave_preview)
+                self.text(self.wrap(message, self.small, 610)[0], (12, y), self.small, self.ui["muted"])
+        self.button((W - 314, H - 44, 130, 36), "Map", self.open_map)
+        self.button((W - 170, H - 44, 156, 36), "To combat" if self.skips_shop() else "To shop", self.leave_preview)
         if CFG["debug_keys"]:
-            self.text("Test: Up/Down position, R map, G gold, T enemies", (12, H - 22), self.small, self.ui["muted"])
+            self.text("Test: R new walls, G gold, T enemies", (12, H - 22), self.small, self.ui["muted"])
         # hovering over a tank on the map explains its upgrades too
         scale, wx, wy = self.world_view
         for t in [self.combat.player] + self.combat.originals:
@@ -370,11 +660,19 @@ class Game:
         can_sell = run.count("barter")
         self.text("Your upgrades" + (" - click to sell for 2G" if can_sell else ""), (14, 458), colour=self.ui["muted"])
         owned = [(n, k) for n, k in run.owned.items() if k]
-        for j, (name, k) in enumerate(owned):
-            rect = (14 + (j % 3) * 314, 480 + (j // 3) * 17, 306, 15)
+        pages = max(1, math.ceil(len(owned) / OWNED_PER_PAGE))
+        self.owned_page = min(self.owned_page, pages - 1)      # selling can empty the last page
+        if pages > 1:
+            following_page = (self.owned_page + 1) % pages
+            self.button((W - 164, 453, 150, 24), f"More {self.owned_page + 1}/{pages}",
+                        lambda: setattr(self, "owned_page", following_page), font=self.small)
+        first = self.owned_page * OWNED_PER_PAGE
+        for j, (name, k) in enumerate(owned[first:first + OWNED_PER_PAGE]):
+            x, y, w, h = rect = (14 + (j % 3) * 314, 484 + (j // 3) * 26, 304, 22)
             sellable = run.can_sell(name)
             self.canvas.fill(self.ui["button"] if sellable else self.ui["panel"], rect)
-            self.text(upgrade_label(name, k), (rect[0] + 6, rect[1]), self.small)
+            label = upgrade_label(name, k)
+            self.text(label, (x + 8, y + (h - self.small.size(label)[1]) / 2), self.small)
             if sellable:
                 self.buttons.append((rect, lambda name=name: run.sell(name)))
         if run.count("re_roll"):
@@ -402,6 +700,98 @@ class Game:
             self.text(line, (W / 2, top + 112 + i * 26), centred=True)
         self.text(hint, (W / 2, top + height - 40), centred=True, colour=self.ui["muted"])
 
+    def draw_pages(self, count, per_page):
+        """Previous and Next, only when everything does not fit on one page."""
+        pages = (count - 1) // per_page + 1
+        if pages > 1:
+            self.button((W / 2 - 200, H - 58, 110, 36), "Newer", lambda: self.turn_page(-1), self.page > 0)
+            self.text(f"{self.page + 1} / {pages}", (W / 2, H - 40), centred=True)
+            self.button((W / 2 + 90, H - 58, 110, 36), "Older", lambda: self.turn_page(1), self.page < pages - 1)
+
+    def turn_page(self, step):
+        self.page += step
+
+    def draw_menu(self):
+        ui = self.ui
+        self.text("Tank Roguelike", (W / 2, 80), self.big, ui["gold"], centred=True, shadow=True)
+        self.button((W / 2 - 250, 140, 240, 48), "New run", self.new_run)
+        self.button((W / 2 + 10, 140, 240, 48), "Past Saves", self.open_past)
+        self.text("Saved runs", (80, 218), self.title, ui["muted"])
+        if not self.saved:
+            self.text("No saved runs yet", (W / 2, 300), centred=True, colour=ui["muted"])
+        first = self.page * SAVES_PER_PAGE
+        for i, (name, save) in enumerate(self.saved[first:first + SAVES_PER_PAGE]):
+            y = 246 + i * 68
+            self.panel((80, y, W - 160, 58))
+            if save:
+                run = save.run
+                self.text(when(save.started), (98, y + 11), self.title)
+                self.text(f"Lives {run.lives}   Gold {run.gold:g}   Levels beaten {run.levels_completed}",
+                          (98, y + 34), self.small, ui["muted"])
+                self.button((W - 312, y + 12, 104, 34), "Load", lambda name=name: self.load_run(name))
+            else:
+                self.text(name, (98, y + 11), self.title)
+                self.text("This save cannot be read", (98, y + 34), self.small, (255, 130, 140))
+            self.button((W - 200, y + 12, 104, 34), "Delete", lambda name=name: self.ask_delete(name))
+        self.draw_pages(len(self.saved), SAVES_PER_PAGE)
+        self.draw_confirm()
+
+    def draw_past(self):
+        ui = self.ui
+        self.text("Past Saves", (W / 2, 60), self.big, ui["gold"], centred=True, shadow=True)
+        if not self.past:
+            self.text("Runs you lose are kept here", (W / 2, 300), centred=True, colour=ui["muted"])
+        first = self.page * PAST_PER_PAGE
+        for i, (name, past) in enumerate(self.past[first:first + PAST_PER_PAGE]):
+            rect = (24 + (i % 3) * 308, 116 + (i // 3) * 176, 296, 160)
+            self.panel(rect)
+            x, y = rect[0] + 148, rect[1]
+            if past:
+                self.text(when(past.started), (x, y + 32), self.title, ui["gold"], centred=True)
+                self.text(f"Levels beaten: {past.levels}", (x, y + 74), centred=True)
+                self.text(f"Highest Position: {self.highest(past)}", (x, y + 102), centred=True)
+                self.buttons.append((rect, lambda past=past: self.show_past(past)))
+            else:
+                self.text(name, (x, y + 32), self.small, centred=True)
+                self.text("Cannot be read", (x, y + 74), self.small, (255, 130, 140), centred=True)
+                self.button((x - 60, y + 100, 120, 34), "Delete", lambda name=name: self.ask_delete(name, True))
+        self.button((24, H - 58, 130, 36), "Back", self.open_menu)
+        self.draw_pages(len(self.past), PAST_PER_PAGE)
+        self.draw_confirm()
+
+    def highest(self, past):
+        return "none" if past.highest is None else past.highest
+
+    def draw_past_detail(self):
+        past, ui = self.past_shown, self.ui
+        self.text(when(past.started), (W / 2, 60), self.title, ui["gold"], centred=True, shadow=True)
+        self.panel((60, 96, W - 120, 190))
+        facts = (("Levels beaten", past.levels), ("Total gold earned", f"{past.gold:g}G"),
+                 ("Enemy tanks defeated", past.tanks), ("Boss tanks defeated", past.bosses),
+                 ("Highest Position beaten", self.highest(past)))
+        for i, (label, value) in enumerate(facts):
+            y = 118 + i * 31
+            self.text(label, (90, y), colour=ui["muted"])
+            self.text(str(value), (W - 90 - self.font.size(str(value))[0], y))
+        self.panel((60, 306, W - 120, 336))
+        self.text("Upgrades", (90, 326), self.title, ui["gold"])
+        labels = [upgrade_label(n, k) for n, k in past.upgrades.items()] or ["None"]
+        for i, label in enumerate(labels):
+            self.text(label, (90 + i % 3 * 268, 356 + i // 3 * 17), self.small)
+        self.button((60, H - 58, 130, 36), "Back", self.open_past_again)
+
+    def open_past_again(self):
+        self.state = "past"
+
+    def draw_confirm(self):
+        if not self.confirm:
+            return
+        self.buttons = []                 # nothing behind the question can be clicked
+        self.overlay("Delete save?", [self.confirm[0], "This cannot be undone"], "")
+        top = (H - 242) // 2
+        self.button((W / 2 - 170, top + 180, 160, 40), "Delete", self.delete_confirmed)
+        self.button((W / 2 + 10, top + 180, 160, 40), "Keep", lambda: setattr(self, "confirm", None))
+
     def draw_style_choice(self):
         chosen = self.style
         self.text("Choose your style", (W / 2, 110), self.big, chosen.ui["gold"], centred=True, shadow=True)
@@ -421,27 +811,40 @@ class Game:
         self.canvas.fill(self.ui["background"])
         if self.state == "style":
             self.draw_style_choice()
+        elif self.state == "menu":
+            self.draw_menu()
+        elif self.state == "past":
+            self.draw_past()
+        elif self.state == "past_detail":
+            self.draw_past_detail()
         elif self.state == "shop":
             self.draw_shop()
+        elif self.state == "map":
+            self.draw_map()
         elif self.state == "preview":
             self.draw_preview()
         else:
             self.draw_play()
             run = self.run_state
             if self.state == "paused":
-                self.overlay("Paused", [], "Esc: resume    Q: restart run")
+                self.overlay("Paused", ["Leaving goes back to your last save"], "Esc: resume    Q: menu")
             elif self.state == "died":
-                self.overlay("Tank destroyed", [f"{run.lives} lives left"], "Enter: retry")
+                self.overlay("Tank destroyed", [f"{run.lives} lives left"], "Enter: map")
             elif self.state == "won":
                 lines = [f"{label}: {value:g}G" for label, value in self.rows] or ["No new rewards"]
                 if self.new_achievements:
                     lines += textwrap.wrap(", ".join(ACHIEVEMENT_NAMES[n] for n in self.new_achievements), 50)
                 lines.append(f"Gold: {run.gold:g}G")
-                self.overlay("Level cleared", lines, "Enter: next level")
+                if self.revealed:
+                    lines.append(f"Levels revealed: {len(self.revealed)}")
+                self.overlay("Level cleared", lines, "Enter: map")
             elif self.state == "over":
                 taken = [upgrade_label(n, k) for n, k in run.owned.items() if k]
                 lines = [f"Levels beaten: {run.levels_completed}", f"Total gold earned: {run.total_gold:g}G"]
-                self.overlay("You lose", lines + textwrap.wrap(", ".join(taken), 50)[:8], "Enter: new run")
+                self.overlay("You lose", lines + textwrap.wrap(", ".join(taken), 50)[:8], "Enter: menu")
+        if self.save_failed and self.state not in ("menu", "past", "past_detail", "style"):
+            message = "Could not save"
+            self.text(message, (W - 12 - self.small.size(message)[0], 12), self.small, (255, 90, 100), shadow=True)
         sw, sh = self.screen.get_size()
         scale = min(sw / W, sh / H)
         size = (int(W * scale), int(H * scale))
@@ -461,6 +864,12 @@ class Game:
                     self.key(event.key)
                 elif event.type == pygame.MOUSEBUTTONDOWN:
                     self.click(event.pos, event.button)
+                elif event.type == pygame.MOUSEMOTION:
+                    self.drag_map(event.pos)
+                elif event.type == pygame.MOUSEBUTTONUP and event.button == 1:
+                    self.release(event.pos)
+                elif event.type == pygame.MOUSEWHEEL:
+                    self.zoom_map(event.y, pygame.mouse.get_pos())
             while pending >= STEP:
                 if self.state == "play":
                     self.update(STEP)

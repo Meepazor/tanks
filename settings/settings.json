@@ -25,5 +25,8 @@
   "shield_duration": 3.0,
   "bubble_duration": 5.0,
   "long_range_percent": 60,
+  "map_fork_chance": 0.67,
+  "map_merge_share": 0.1,
+  "map_ring_cap": 6,
   "debug_keys": true
 }

@@ -5,7 +5,7 @@ from array import array
 
 import pygame
 
-from core import CFG
+from .core import CFG
 
 
 class Audio:

@@ -1,13 +1,13 @@
 """The run: owned upgrades, shop, enemy upgrade rolls, rewards. No pygame here."""
 import json
 import random
-from pathlib import Path
 
-HERE = Path(__file__).parent
-UPGRADES = json.loads((HERE / "upgrades.json").read_text())
+from . import SETTINGS
+
+UPGRADES = json.loads((SETTINGS / "upgrades.json").read_text())
 BY_NAME = {u["internal_name"]: u for u in UPGRADES}
 BY_ID = {u["id"]: u for u in UPGRADES}
-ACHIEVEMENTS = json.loads((HERE / "achievements.json").read_text())
+ACHIEVEMENTS = json.loads((SETTINGS / "achievements.json").read_text())
 CATEGORIES = "SADU"
 CATEGORY_NAMES = {"S": "Speed", "A": "Attack", "D": "Defence", "U": "Utility"}
 BASICS = [u["internal_name"] for u in UPGRADES if "B" in u["category"]]
@@ -193,7 +193,7 @@ class Run:
         return True
 
     def can_sell(self, name):
-        if not self.count("barter") or not self.count(name) or name in ("extra_life", "hold", *BASICS):
+        if not self.count("barter") or not self.count(name) or name in ("extra_life", "hold"):
             return False
         if self.count(name) > 1:
             return True
@@ -256,3 +256,14 @@ class Run:
         self.gold += total
         self.total_gold += total
         return rows, new
+
+    def pay_scraps(self, rows, amount):
+        """Scraps picked up after the last enemy fell, added to rewards already paid."""
+        self.gold += amount
+        self.total_gold += amount
+        for i, (label, value) in enumerate(rows):
+            if label == "Upgrades":
+                rows[i] = (label, value + amount)
+                return
+        at = next((i for i, (label, _) in enumerate(rows) if label == "Achievements"), len(rows))
+        rows.insert(at, ("Upgrades", amount))

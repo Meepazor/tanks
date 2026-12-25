@@ -32,9 +32,9 @@ Below is a table of the possible upgrades:
 
 |ID|Upgrade Name|Upgrade Description|Category|Cost|Requires|
 |:--|:--|---|---|---|---|
-|1|Re-roll|You can re-roll the Shop for 3G|BF|2G||
-|2|Achievements|You can get Achievements|BF|2G||
-|3|Barter|You can sell upgrades for 2G|BF|2G||
+|1|Re-roll|You can re-roll the Shop for 3G|BF|3G||
+|2|Achievements|You can get Achievements|BF|3G||
+|3|Barter|You can sell upgrades for 2G|BF|3G||
 |4|Faster Shots|Increase your bullet speed by 10%|SR|3G||
 |5|Faster Tank|Increase your tank speed by 10%|SR|3G||
 |6|Smaller Tank|Decrease your tank size by 4%|DR|3G||
@@ -119,7 +119,7 @@ Specific notes on upgrades:
 - 38 - When the tank is destroyed you lose it forever until you buy another instance of this upgrade + you can't sell tanks you have lost + the tanks starts as if it's a basic enemy tank and is not controlled by the player + if an enemy gets this it's on their side
 - 39 - Each existing and any future tanks get these benefits + once a given friendly tank loses its armor, it loses it forever
 - 40 - Any upgrades that affect bombs or "alternate" shots require the enemy to take this one first + the player does not need this
-- 1, 2, 3 - Basic upgrades cannot be sold
+- 1, 2, 3 - Basic upgrades can be sold like any other, including Barter itself (nothing more can be sold until it is bought again). A sold Basic upgrade is offered again in its Row 1 slot, from the next Shop or re-roll
 - 47 - You cannot sell this upgrade
 - 49 - You cannot sell this upgrade. It is used up after one Shop, each new purchase costs 1G more, and it does not count towards category odds
 - 40 - Enemies drop bombs when their target is close, and use temporary walls when a bullet is heading at them

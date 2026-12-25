@@ -3,11 +3,11 @@ import json
 import math
 import random
 from collections import deque
-from pathlib import Path
 
-from upgrades import CATEGORIES, roll_enemy_upgrades
+from . import SETTINGS
+from .upgrades import roll_enemy_upgrades
 
-CFG = json.loads((Path(__file__).parent / "settings.json").read_text())
+CFG = json.loads((SETTINGS / "settings.json").read_text())
 TILE = CFG["tank_size"] * 1.2          # wall tile size
 DIRS = ((1, 0), (-1, 0), (0, 1), (0, -1))
 
@@ -165,11 +165,11 @@ def generate_walls(grid, n, rng):
 
 
 class Level:
-    def __init__(self, position, budget=0, seed=None):
+    def __init__(self, position, budget=0, categories="", seed=None):
         rng = random.Random(seed)
         self.key = rng.random()
         self.position = position
-        self.categories = rng.choice(CATEGORIES) if position else ""
+        self.categories = categories
         self.grid = Grid(*level_tiles(position))
         count = enemy_count(position)
         generate_walls(self.grid, count - 1, rng)

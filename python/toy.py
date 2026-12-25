@@ -3,8 +3,8 @@ import math
 
 import pygame
 
-from core import CFG, TILE
-from gfx import look_of
+from .core import CFG, TILE
+from .gfx import look_of
 
 U = 1 / 1.5                      # game units per map pixel; the map is smoothed when scaled down
 INK = (38, 40, 52)
@@ -58,6 +58,25 @@ class ToyStyle:
     def tank_icon(self, canvas, look, x, y, zoom=2):
         for img in self.tank_images(look, 14 * zoom, -math.pi / 2, -math.pi / 2):
             canvas.blit(img, (x - img.get_width() // 2, y - img.get_height() // 2))
+
+    def map_node(self, canvas, x, y, r, first, second, border):
+        """A level on the map, split diagonally when it has two categories."""
+        r = round(r)
+        key = ("node", r, tuple(first), tuple(second), tuple(border))
+        if key not in self.cache:
+            big, inner = r * 3, r * 3 - 12           # drawn at three times the size, then smoothed
+            face = pygame.Surface((big * 2, big * 2), pygame.SRCALPHA)
+            face.fill(first)
+            pygame.draw.polygon(face, second, ((0, 0), (big * 2, 0), (big * 2, big * 2)))
+            mask = pygame.Surface(face.get_size(), pygame.SRCALPHA)
+            pygame.draw.circle(mask, (255, 255, 255, 255), (big, big), inner)
+            face.blit(mask, (0, 0), special_flags=pygame.BLEND_RGBA_MIN)
+            surf = pygame.Surface((big * 2, big * 2 + 12), pygame.SRCALPHA)
+            pygame.draw.circle(surf, shade(self.ui["background"], -0.4), (big, big + 10), big)
+            pygame.draw.circle(surf, border, (big, big), big)
+            surf.blit(face, (0, 0))
+            self.cache[key] = pygame.transform.smoothscale(surf, (r * 2, r * 2 + 4))
+        canvas.blit(self.cache[key], (round(x) - r, round(y) - r))
 
     # ---- tanks ----
     def tank_images(self, look, size, heading, aim):

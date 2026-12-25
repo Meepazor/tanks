@@ -3,17 +3,33 @@ Tank Roguelike
 Setup:  pip install -r requirements.txt   (pygame-ce also works)
 Run:    python main.py
 
-Flow:       level preview -> shop (not before the first level) -> combat -> rewards
-Combat:     WASD move, mouse aim, LMB bullet, RMB bomb/wall/big bullet,
-            Space shield, Shift dash, Esc pause (Q restarts the run)
-Testing:    in preview: Up/Down Position, R new map, G +10 gold, T stronger enemies
-            (G also works in the shop). Set "debug_keys": false in settings.json to turn off.
+Menu:       start a new run, load or delete a saved one, or look at Past Saves (lost runs)
+Saving:     automatic at the start of each shop and whenever a level is won or a life is lost.
+            Quitting at any other time goes back to the last of these. Files are in saves/.
+Flow:       map -> level preview -> shop -> combat -> rewards -> map
+            (the first level, replays and retries after losing a life skip the shop)
+Map:        click a level, drag to move, wheel to zoom. ? marks a level where two paths
+            merge and only one of them has been beaten. Esc in the preview goes back.
+Combat:    WASD move, mouse aim, LMB bullet, RMB bomb/wall/big bullet,
+            Space shield, Shift dash, Esc pause (then Q for the menu)
+Testing:    on the map: B beats the level under the pointer (with its rewards)
+            in preview: R new walls and enemies, T the same with stronger enemies
+            G +10 gold on the map, in preview and in the shop. Set "debug_keys": false in settings/settings.json to turn off.
 
-settings.json      speeds, sizes, timings       tanks.json   colours and shapes
-upgrades.json      every upgrade: cost, category, requirements, enemy_weight
-achievements.json  names and descriptions
-font.json, sprites.json  pixel font and artwork
-gfx.py  retro pixel look      toy.py  toy box look (chosen at the start of each run)
-core.py  combat and AI    upgrades.py  shop and rewards    main.py  screens    audio.py  sounds
+main.py  starts the game, and holds its screens
 
-Not built yet: the branching level map, saving and Past Saves.
+settings/
+    settings.json      speeds, sizes, timings, map
+        map_fork_chance: chance a level leads to two more
+        map_merge_share: share of merged levels
+        map_ring_cap: most levels at each Position, times the Position
+    tanks.json         colours and shapes
+    upgrades.json      every upgrade: cost, category, requirements, enemy_weight
+    achievements.json  names and descriptions
+    font.json, sprites.json  pixel font and artwork
+
+python/
+    core.py      combat and AI          upgrades.py  shop and rewards
+    levelmap.py  the branching level map    saves.py  save files and Past Saves
+    gfx.py       retro pixel look       toy.py       toy box look (chosen at the start of each run)
+    audio.py     sounds                 __init__.py  where the settings and save folders are

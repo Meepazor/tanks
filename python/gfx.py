@@ -1,15 +1,14 @@
 """Pixel-art drawing: bitmap font and sprites, loaded from font.json and sprites.json."""
 import json
 import math
-from pathlib import Path
 
 import pygame
 
-from core import CFG, TILE
+from . import SETTINGS
+from .core import CFG, TILE
 
-HERE = Path(__file__).parent
-GLYPHS = {k: [int(row, 16) for row in v.split()] for k, v in json.loads((HERE / "font.json").read_text()).items()}
-SPRITES = json.loads((HERE / "sprites.json").read_text())
+GLYPHS = {k: [int(row, 16) for row in v.split()] for k, v in json.loads((SETTINGS / "font.json").read_text()).items()}
+SPRITES = json.loads((SETTINGS / "sprites.json").read_text())
 COLOURS = SPRITES["colours"]
 
 
@@ -124,6 +123,16 @@ class PixelStyle:
             img = tank_part(part, look, 12, -math.pi / 2)
             img = pygame.transform.scale(img, (img.get_width() * zoom, img.get_height() * zoom))
             canvas.blit(img, (x - img.get_width() // 2, y - img.get_height() // 2))
+
+    def map_node(self, canvas, x, y, r, first, second, border):
+        """A level on the map, split diagonally when it has two categories."""
+        x, y, r = round(x), round(y), round(r)
+        pygame.draw.rect(canvas, COLOURS["o"], (x - r + 3, y - r + 3, r * 2, r * 2))
+        pygame.draw.rect(canvas, border, (x - r, y - r, r * 2, r * 2))
+        r -= 4
+        pygame.draw.rect(canvas, first, (x - r, y - r, r * 2, r * 2))
+        for i in range(r):                # stepped, to match the pixel look
+            canvas.fill(second, (x + r - (i + 1) * 2, y - r + i * 2, (i + 1) * 2, 2))
 
     # ---- the battlefield ----
     def new_world(self, grid):

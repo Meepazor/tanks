@@ -1,0 +1,266 @@
+"""Autosaves and Past Saves, kept as XML files. No pygame here."""
+import os
+import random
+import xml.etree.ElementTree as ET
+from datetime import datetime
+
+from . import GAME
+from .core import Grid, Level
+from .levelmap import LevelMap
+from .upgrades import BY_NAME, CATEGORIES, Offer, Run
+
+FOLDER = GAME / "saves"    # runs in progress; lost runs go in saves/past
+VERSION = 1
+RUN_NUMBERS = {"gold": float, "total_gold": float, "lives": int, "enemy_gold": int, "levels_completed": int,
+               "hold_bought": int, "extra_lives_bought": int, "free_rerolls": int}
+DAMAGED = (ET.ParseError, LookupError, ValueError, TypeError, AttributeError, ArithmeticError, OSError)
+
+
+class SaveError(Exception):
+    """The file is missing, damaged, or from a newer version of the game."""
+
+
+class Save:
+    """A run in progress and where to pick it up."""
+
+    def __init__(self, name, started, style, run, level_map, node, lost=None, in_shop=False):
+        self.name, self.started, self.style = name, started, style
+        self.run, self.map, self.node, self.lost, self.in_shop = run, level_map, node, lost, in_shop
+
+
+class PastSave:
+    """What is remembered about a lost run."""
+
+    def __init__(self, name, started, levels, gold, tanks, bosses, highest, upgrades):
+        self.name, self.started, self.levels, self.gold = name, started, levels, gold
+        self.tanks, self.bosses, self.highest, self.upgrades = tanks, bosses, highest, upgrades
+
+
+# ---- files ----
+def past_folder():
+    return FOLDER / "past"
+
+
+def new_name(started):
+    """Named after when the run started, for example '2026-12-25 14-03-22'."""
+    base = name = started.strftime("%Y-%m-%d %H-%M-%S")
+    n = 2
+    while any((folder / f"{name}.xml").exists() for folder in (FOLDER, past_folder())):
+        name, n = f"{base} ({n})", n + 1
+    return name
+
+
+def write(folder, name, root):
+    """Write a temporary file, then swap it in, so a crash never leaves half a save."""
+    folder.mkdir(parents=True, exist_ok=True)
+    temporary = folder / f"{name}.tmp"
+    ET.indent(root)
+    with open(temporary, "wb") as file:
+        ET.ElementTree(root).write(file, encoding="utf-8", xml_declaration=True)
+        file.flush()
+        os.fsync(file.fileno())
+    os.replace(temporary, folder / f"{name}.xml")
+
+
+def read(folder, name, tag):
+    root = ET.parse(folder / f"{name}.xml").getroot()
+    if root.tag != tag or int(root.get("version")) > VERSION:
+        raise ValueError("not a save this version can read")
+    return root
+
+
+def delete(name, past=False):
+    ((past_folder() if past else FOLDER) / f"{name}.xml").unlink(missing_ok=True)
+
+
+def names(folder):
+    return sorted((p.stem for p in folder.glob("*.xml")), reverse=True)     # newest first
+
+
+def list_saves():
+    """(name, Save, or None if the file cannot be read) for each run in progress."""
+    found = []
+    for name in names(FOLDER):
+        if (past_folder() / f"{name}.xml").exists():      # already lost, but not cleared away
+            try:
+                delete(name)
+            except OSError:
+                pass
+            continue
+        found.append((name, attempt(load, name)))
+    return found
+
+
+def list_past():
+    return [(name, attempt(load_past, name)) for name in names(past_folder())]
+
+
+def attempt(reader, name):
+    try:
+        return reader(name)
+    except SaveError:
+        return None
+
+
+# ---- small pieces ----
+def cell_text(cell):
+    return f"{cell[0]},{cell[1]}"
+
+
+def cell_from(text):
+    x, y = text.split(",")
+    return int(x), int(y)
+
+
+def add_upgrades(parent, upgrades):
+    for name, count in upgrades.items():
+        ET.SubElement(parent, "upgrade", name=name, count=str(count))
+
+
+def read_upgrades(parent, known_only=True):
+    """Upgrades since removed from upgrades.json are left out."""
+    found = {u.get("name"): int(u.get("count")) for u in parent.findall("upgrade")}
+    return {n: k for n, k in found.items() if n in BY_NAME or not known_only}
+
+
+def reseed(rng):
+    """Restart the generator from a seed that can be saved, so reloading gives the same luck."""
+    seed = rng.getrandbits(64)
+    rng.seed(seed)
+    return str(seed)
+
+
+# ---- runs in progress ----
+def save(s):
+    root = ET.Element("save", version=str(VERSION), started=s.started.isoformat(timespec="seconds"),
+                      style=s.style, at="shop" if s.in_shop else "map")
+    write_run(root, s.run)
+    write_map(root, s.map, s.node, s.lost)
+    write(FOLDER, s.name, root)
+
+
+def load(name):
+    try:
+        root = read(FOLDER, name, "save")
+        run = read_run(root.find("run"))
+        level_map, node, lost = read_map(root.find("map"))
+        run.beaten = {n.level.key for n in level_map.nodes if n.beaten}
+        return Save(name, datetime.fromisoformat(root.get("started")), root.get("style"),
+                    run, level_map, node, lost, root.get("at") == "shop")
+    except DAMAGED as error:
+        raise SaveError(str(error)) from error
+
+
+def write_run(root, run):
+    e = ET.SubElement(root, "run", {k: repr(getattr(run, k)) for k in RUN_NUMBERS},
+                      rmb=run.rmb, holding=str(int(run.holding)), seed=reseed(run.rng))
+    add_upgrades(e, run.owned)
+    for f in run.friendlies:
+        ET.SubElement(e, "friendly", armour=str(f["armour"]))
+    for i, offer in enumerate(run.offers):
+        if offer:
+            ET.SubElement(e, "offer", slot=str(i), name=offer.name, sold=str(int(offer.sold)))
+    for key, earned in run.earned_achievements.items():
+        for name in sorted(earned):
+            ET.SubElement(e, "achievement", level=repr(key), name=name)
+
+
+def read_run(e):
+    run = Run(0)
+    for k, kind in RUN_NUMBERS.items():
+        setattr(run, k, kind(e.get(k)))
+    run.rng = random.Random(int(e.get("seed")))
+    run.holding = e.get("holding") == "1"
+    run.owned = read_upgrades(e)
+    run.friendlies = [{"armour": int(f.get("armour"))} for f in e.findall("friendly")][:run.count("friendly")]
+    run.rmb = e.get("rmb") if e.get("rmb") in run.rmb_options() else "bomb"
+    for o in e.findall("offer"):
+        if o.get("name") in BY_NAME:
+            offer = run.offers[int(o.get("slot"))] = Offer(o.get("name"))
+            offer.sold = o.get("sold") == "1"
+    for a in e.findall("achievement"):
+        run.earned_achievements.setdefault(float(a.get("level")), set()).add(a.get("name"))
+    return run
+
+
+def write_map(root, level_map, node, lost):
+    e = ET.SubElement(root, "map", current=str(node.uid), seed=reseed(level_map.rng))
+    if lost:
+        e.set("lost", str(lost.uid))
+    for n in level_map.nodes:             # in uid order, which is also the order around each ring
+        item = ET.SubElement(e, "node", position=str(n.position), angle=repr(n.angle), beaten=str(int(n.beaten)))
+        for uid, category in n.parents:
+            ET.SubElement(item, "parent", node=str(uid), category=category)
+        if n.level:
+            write_level(item, n.level)
+
+
+def read_map(e):
+    level_map = LevelMap.__new__(LevelMap)
+    level_map.rng = random.Random(int(e.get("seed")))
+    level_map.nodes, level_map.rings = [], []
+    for item in e.findall("node"):
+        position = int(item.get("position"))
+        parents = [(int(p.get("node")), p.get("category")) for p in item.findall("parent")]
+        if any(uid < 0 or category not in tuple(CATEGORIES) for uid, category in parents):
+            raise ValueError("a path on the map is damaged")
+        node = level_map.add(position, float(item.get("angle")), parents)
+        if position == len(level_map.rings):
+            level_map.rings.append([])
+        level_map.rings[position].append(node.uid)
+        node.beaten = item.get("beaten") == "1"
+        if item.find("level") is not None:
+            node.level = read_level(item.find("level"), node)
+        elif node.beaten:
+            raise ValueError("a beaten level is missing")
+    level_map.start = level_map.nodes[0]
+    current = level_map.nodes[int(e.get("current"))]
+    lost = level_map.nodes[int(e.get("lost"))] if e.get("lost") else None
+    if not current.level or (lost and not lost.level):
+        raise ValueError("the current level is missing")
+    return level_map, current, lost
+
+
+def write_level(parent, level):
+    e = ET.SubElement(parent, "level", key=repr(level.key), width=str(level.grid.w), height=str(level.grid.h),
+                      player=cell_text(level.player_cell), walls=" ".join(map(cell_text, sorted(level.grid.walls))))
+    for cell, shape, boss, upgrades in level.enemies:
+        add_upgrades(ET.SubElement(e, "enemy", cell=cell_text(cell), shape=str(shape), boss=str(int(boss))), upgrades)
+
+
+def read_level(e, node):
+    level = Level.__new__(Level)          # rebuilt as it was, not generated again
+    level.key, level.position, level.categories = float(e.get("key")), node.position, node.categories
+    level.grid = Grid(int(e.get("width")), int(e.get("height")))
+    level.grid.walls = {cell_from(c) for c in e.get("walls").split()}
+    level.player_cell = cell_from(e.get("player"))
+    level.enemies = [(cell_from(t.get("cell")), int(t.get("shape")), t.get("boss") == "1", read_upgrades(t))
+                     for t in e.findall("enemy")]
+    tanks = [level.player_cell] + [cell for cell, _, _, _ in level.enemies]
+    if len(tanks) < 2 or not all(level.grid.is_open(c) for c in tanks):
+        raise ValueError("a level is damaged")
+    return level
+
+
+# ---- lost runs ----
+def retire(s):
+    """Turn a lost run into a Past Save. It can no longer be loaded."""
+    levels, tanks, bosses, highest = s.map.totals()
+    root = ET.Element("past_save", version=str(VERSION), started=s.started.isoformat(timespec="seconds"),
+                      levels=str(levels), gold=repr(s.run.total_gold), tanks=str(tanks), bosses=str(bosses))
+    if highest is not None:
+        root.set("highest", str(highest))
+    add_upgrades(root, s.run.owned)
+    write(past_folder(), s.name, root)
+    delete(s.name)
+
+
+def load_past(name):
+    try:
+        root = read(past_folder(), name, "past_save")
+        highest = root.get("highest")
+        return PastSave(name, datetime.fromisoformat(root.get("started")), int(root.get("levels")),
+                        float(root.get("gold")), int(root.get("tanks")), int(root.get("bosses")),
+                        None if highest is None else int(highest), read_upgrades(root, known_only=False))
+    except DAMAGED as error:
+        raise SaveError(str(error)) from error
