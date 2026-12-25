@@ -1,0 +1,62 @@
+[
+  {
+    "internal_name": "sniper",
+    "name": "Sniper",
+    "description": "Every shot hit an enemy"
+  },
+  {
+    "internal_name": "main_fire_only",
+    "name": "Main Fire Only",
+    "description": "Only used your main fire"
+  },
+  {
+    "internal_name": "alternate_fire_only",
+    "name": "Alternate Fire Only",
+    "description": "Only used your alternate fire"
+  },
+  {
+    "internal_name": "passive",
+    "name": "Passive",
+    "description": "Did not shoot a single time"
+  },
+  {
+    "internal_name": "broken_down",
+    "name": "Broken Down",
+    "description": "Did not move"
+  },
+  {
+    "internal_name": "speedrun",
+    "name": "Speedrun",
+    "description": "Completed a round in under 10 seconds"
+  },
+  {
+    "internal_name": "bank_shot_artist",
+    "name": "Bank Shot Artist",
+    "description": "Hit an enemy with a bullet that bounced off a wall"
+  },
+  {
+    "internal_name": "deflector",
+    "name": "Deflector",
+    "description": "Shot three or more enemy bullets"
+  },
+  {
+    "internal_name": "friendly_enemy_fire",
+    "name": "Friendly Enemy Fire",
+    "description": "An enemy shot itself or another enemy"
+  },
+  {
+    "internal_name": "demolition_expert",
+    "name": "Demolition Expert",
+    "description": "Destroy every wall"
+  },
+  {
+    "internal_name": "very_close_quarters",
+    "name": "Very Close Quarters",
+    "description": "Hit an enemy from close"
+  },
+  {
+    "internal_name": "long_range",
+    "name": "Long Range",
+    "description": "Hit an enemy from very far away"
+  }
+]
