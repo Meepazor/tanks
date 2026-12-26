@@ -16,7 +16,7 @@ from python.canvas import Canvas
 from python.core import CFG, Combat
 from python.levelmap import LevelMap
 from python.toy import ToyStyle
-from python.upgrades import (ACHIEVEMENTS, BY_NAME, CATEGORY_NAMES, UPGRADES, Run, cats, group_taken,
+from python.upgrades import (ACHIEVEMENTS, BY_NAME, CATEGORY_NAMES, UPGRADES, Run, cats, describe, limit,
                              repeatable, roman)
 
 ART = json.loads((SETTINGS / "tanks.json").read_text())
@@ -632,7 +632,7 @@ class Game:
             u = BY_NAME[key]
             heading = u["name"] + (f" x{count}" if count > 1 else "")
             entries.append([(heading, self.ui["gold"])]
-                           + [(line, WHITE) for line in self.wrap(u["description"], self.small, 420)])
+                           + [(line, WHITE) for line in self.wrap(describe(u), self.small, 420)])
         entries = entries or [[("No upgrades", WHITE)]]
         columns, used = [[]], 0
         for entry in entries:             # start a new column when one is full
@@ -682,12 +682,11 @@ class Game:
         self.text(title, (middle, y + 19), self.title, BLACK, centred=True)
         label = " / ".join(CATEGORY_NAMES[c] for c in cats(u)) or "Basic"
         self.text(label, (middle, y + 39), self.small, (112, 104, 130), centred=True)
-        for j, line in enumerate(self.wrap(u["description"], self.body, 276)[:7]):
+        for j, line in enumerate(self.wrap(describe(u), self.body, 276)[:7]):
             self.text(line, (middle, y + 60 + j * 19), self.body, BLACK, centred=True)
         status = "Bought" if offer.sold else f"{run.cost(offer.name)}G"
         if not offer.sold and not affordable:
-            status += " - one type only" if group_taken(u, run.owned) else \
-                " - need gold" if run.gold < run.cost(offer.name) else " - locked"
+            status += " - need gold" if run.gold < run.cost(offer.name) else " - locked"
         self.text(status, (middle, y + 184), self.title, BLACK, centred=True)
         if affordable:
             self.buttons.append((rect, lambda i=i: run.buy(i)))
@@ -698,7 +697,7 @@ class Game:
         for i in range(6):
             self.draw_card(i, 14 + (i % 3) * 314, 38 + (i // 3) * 208)
         can_sell = run.count("barter")
-        self.text("Your upgrades" + (" - click to sell for 2G" if can_sell else ""), (14, 458), colour=self.ui["muted"])
+        self.text("Your upgrades" + (f" - click to sell for {limit('barter'):g}G" if can_sell else ""), (14, 458), colour=self.ui["muted"])
         owned = [(n, k) for n, k in run.owned.items() if k]
         pages = max(1, math.ceil(len(owned) / OWNED_PER_PAGE))
         self.owned_page = min(self.owned_page, pages - 1)      # selling can empty the last page
@@ -716,22 +715,26 @@ class Game:
             if sellable:
                 self.buttons.append((rect, lambda name=name: run.sell(name)))
         if run.count("re_roll"):
-            self.button((14, H - 46, 210, 36), f"Re-roll {run.reroll_cost()}G", run.reroll,
+            self.button((14, H - 46, 150, 36), f"Re-roll {run.reroll_cost():g}G", run.reroll,
                         run.gold >= run.reroll_cost())
-        options = run.rmb_options()
-        if len(options) > 1:
-            names = {"bomb": "Bomb", "wall": "Wall", "big": "Big bullet", "decoy": "Decoy"}
-            following = options[(options.index(run.rmb) + 1) % len(options)]
-            self.button((238, H - 46, 290, 36), f"RMB: {names[run.rmb]}",
-                        lambda: setattr(run, "rmb", following))
-        shifts = run.shift_options()
-        if len(shifts) > 1:
-            next_shift = shifts[(shifts.index(run.shift) + 1) % len(shifts)]
-            self.button((542, H - 46, 210, 36), f"Shift: {BY_NAME[run.shift]['name']}",
-                        lambda: setattr(run, "shift", next_shift))
+        rmb = {"bomb": "Bomb", "wall": "Wall", "big": "Big bullet", "decoy": "Decoy"}
+        shift = {name: BY_NAME[name]["name"] for name in run.shift_options()}
+        element = {name: name.title() for name in run.element_options()}
+        self.draw_choice((172, 206), "RMB", "rmb", run.rmb_options(), rmb)
+        self.draw_choice((386, 186), "Shift", "shift", run.shift_options(), shift)
+        self.draw_choice((580, 222), "Bullet", "element", run.element_options(), element)
         if run.holding:
             self.text("Shop held", (650, 458), self.small, self.ui["muted"])
-        self.button((W - 194, H - 46, 180, 36), "To combat", self.start)
+        self.button((W - 150, H - 46, 136, 36), "To combat", self.start)
+
+    def draw_choice(self, place, label, setting, options, names):
+        """A button that steps through what a key or bullet can do, when there is more than one option."""
+        if len(options) > 1:
+            run = self.run_state
+            chosen = getattr(run, setting)
+            following = options[(options.index(chosen) + 1) % len(options)]
+            self.button((place[0], H - 46, place[1], 36), f"{label}: {names[chosen]}",
+                        lambda: setattr(run, setting, following))
 
     def overlay(self, title, lines, hint):
         self.canvas.dim(BLACK, 150)

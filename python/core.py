@@ -5,7 +5,7 @@ import random
 from collections import deque
 
 from . import SETTINGS
-from .upgrades import roll_enemy_upgrades
+from .upgrades import ELEMENTS, limit, roll_enemy_upgrades
 
 CFG = json.loads((SETTINGS / "settings.json").read_text())
 TILE = CFG["tank_size"] * 1.2          # wall tile size
@@ -208,29 +208,38 @@ class Tank:
         self.x, self.y = x, y
         self.ups, self.team, self.player, self.shape, self.boss = dict(ups or {}), team, player, shape, boss
         n = self.ups.get
-        self.size = CFG["tank_size"] * CFG["tank_scale"] * (1.2 if boss else 1) * 0.96 ** n("smaller_tank", 0)
+
+        def total(name):
+            """What every copy of an upgrade adds up to."""
+            return n(name, 0) * limit(name)
+
+        def percent(name, sign=1, number=1):
+            """The same for a percentage, as something to multiply by. Percentages compound."""
+            return (1 + sign * limit(name, number) / 100) ** n(name, 0)
+
+        self.size = CFG["tank_size"] * CFG["tank_scale"] * (1.2 if boss else 1) * percent("smaller_tank", -1)
         self.r = self.size / 2
         self.half = min(self.r, TILE / 2 - 2)   # so a big tank still fits down a corridor
-        self.speed = CFG["tank_speed"] * 1.1 ** n("faster_tank", 0)
-        self.bullet_speed = CFG["bullet_speed"] * 1.1 ** n("faster_shots", 0)
-        self.reload = 0.9 ** n("quick_reload", 0)
-        self.max_bullets = CFG["max_bullets"] + n("more_bullets", 0) + 4 * n("bullet_hell", 0)
+        self.speed = CFG["tank_speed"] * percent("faster_tank")
+        self.bullet_speed = CFG["bullet_speed"] * percent("faster_shots")
+        self.reload = percent("quick_reload", -1)
+        self.max_bullets = CFG["max_bullets"] + total("more_bullets") + total("bullet_hell")
         self.rubber = bool(n("rubber_bullets", 0))
         self.ghost = bool(n("ghost_bullets", 0))
-        self.element = next((e for e in ("fire", "frost", "lightning") if n(e + "_bullet", 0)), None)
-        self.arc = CFG["lightning_radius_tiles"] * TILE * 1.2 ** n("longer_arcs", 0)
-        self.bounces = n("bouncy_bullets", 0) + 3 * n("rubber_bullets", 0)
-        self.max_bombs = 1 + n("more_bombs", 0)
-        self.blast = CFG["bomb_blast_radius"] * 1.1 ** n("bigger_bombs", 0)
-        self.bomb_size = CFG["bomb_radius"] * 1.1 ** n("bigger_bombs", 0)
-        self.fuse = max(1.0, CFG["bomb_fuse"] - n("short_fuse", 0) - n("shorter_fuse", 0))
-        self.walls_left = 1 + n("tank_engineering", 0) if n("temporary_wall", 0) else 0
-        self.big_left = 1 + n("many_grand_bullets", 0) if n("big_bullet", 0) else 0
+        self.element = next((e for name, e in ELEMENTS.items() if n(name, 0)), None)
+        self.arc = limit("lightning_bullet", 2) * TILE * percent("longer_arcs")
+        self.bounces = total("bouncy_bullets") + total("rubber_bullets")
+        self.max_bombs = (total("bombertank") or 1) + total("more_bombs")
+        self.blast = CFG["bomb_blast_radius"] * percent("bigger_bombs", 1, 2)
+        self.bomb_size = CFG["bomb_radius"] * percent("bigger_bombs")
+        self.fuse = max(1.0, CFG["bomb_fuse"] - total("short_fuse") - total("shorter_fuse"))
+        self.walls_left = 1 + total("tank_engineering") if n("temporary_wall", 0) else 0
+        self.big_left = limit("big_bullet") + total("many_grand_bullets") if n("big_bullet", 0) else 0
         self.decoys_left = 1 if n("decoy", 0) else 0
-        self.throw = CFG["bomb_place_distance"] * 1.1 ** n("long_throw", 0)
+        self.throw = CFG["bomb_place_distance"] * percent("long_throw")
         self.rmb = self.shift = None
         self.decoy = False              # a fake tank, which only stands there
-        self.armour = n("tank_armor", 0) if armour is None else armour
+        self.armour = total("tank_armor") if armour is None else armour
         self.hull = 1.0
         self.alive = True
         # shields
@@ -239,10 +248,10 @@ class Tank:
         self.shield = None              # "front", "full" or "bubble" while raised
         self.shield_time = 0.0
         if n("tank_bubble", 0):
-            self.shield, self.shield_time = "bubble", CFG["bubble_duration"]
+            self.shield, self.shield_time = "bubble", limit("tank_bubble")
         self.dash_ready = bool(n("dash", 0))
         self.dash_time = self.momentum_time = 0.0
-        self.jumps_left = 1 + n("extra_springs", 0) if n("jump", 0) else 0
+        self.jumps_left = 1 + total("extra_springs") if n("jump", 0) else 0
         self.flight = None              # while jumping: (start, landing point, seconds in the air)
         self.grapple_ready = bool(n("grapple", 0))
         self.hook = None                # the point a grapple is pulling towards
@@ -273,20 +282,25 @@ class Tank:
     @property
     def height(self):
         """0 on the ground, 1 at the top of a jump."""
-        return math.sin(math.pi * min(1, self.flight[2] / CFG["jump_seconds"])) if self.flight else 0.0
+        return math.sin(math.pi * min(1, self.flight[2] / limit("jump", 2))) if self.flight else 0.0
 
 
 class Bullet:
     def __init__(self, owner, x, y, angle, big=False):
         self.owner, self.x, self.y, self.big = owner, x, y, big
-        speed = owner.bullet_speed * owner.boost * (0.5 if big else 1)
+        speed = owner.bullet_speed * owner.boost * (limit("big_bullet", 2) / 100 if big else 1)
         self.vx, self.vy = math.cos(angle) * speed, math.sin(angle) * speed
-        self.r = CFG["bullet_radius"] * (1.5 if big else 1)
-        self.bounces = (1 if owner.ups.get("bouncy_big_bullets") else 0) if big else owner.bounces
+        self.r = CFG["bullet_radius"] * (limit("big_bullet", 3) / 100 if big else 1)
+        self.bounces = (limit("bouncy_big_bullets") if owner.ups.get("bouncy_big_bullets") else 0) if big else owner.bounces
         self.rubber = owner.rubber and not big
         self.ghost = owner.ghost and not big
         self.element = None if big else owner.element
-        self.pierce = 1 + owner.ups.get("melting_point", 0) if self.element == "fire" else 0
+        n = owner.ups.get
+        self.pierce = self.strikes = 0  # armour a Fire Bullet can go through, bullets a Lightning Bullet can destroy
+        if self.element == "fire":
+            self.pierce = limit("fire_bullet") + n("melting_point", 0) * limit("melting_point")
+        elif self.element == "lightning":
+            self.strikes = limit("lightning_bullet") + n("forked_lightning", 0) * limit("forked_lightning")
         self.counted = False           # as a hit, so going through armour is not two hits
         self.frost_at = None           # where it last left frost
         self.origin = (owner.x, owner.y)
@@ -321,6 +335,7 @@ class Combat:
         px, py = centre(level.player_cell)
         self.player = Tank(px, py, run.owned, team=0, player=True)
         self.player.rmb, self.player.shift = run.rmb, run.shift
+        self.player.element = run.element or self.player.element
         self.tanks_all = [self.player]
         self.enemies, self.originals = [], []
         for cell, shape, boss, ups in level.enemies:
@@ -333,7 +348,7 @@ class Combat:
             self.enemies.append(t)
             self.originals.append(t)
             self.tanks_all.append(t)
-            for _ in range(ups.get("friendly", 0)):
+            for _ in range(ups.get("friendly", 0) * limit("friendly")):
                 self.spawn(t, {"better": ups.get("better_friendlies")})
         self.friend_links = []
         for record in run.friendlies:
@@ -364,7 +379,7 @@ class Combat:
         x, y = centre(path[-1]) if path else (parent.x, parent.y)
         ups = {"faster_shots": 1, "faster_tank": 1} if extra.get("better") else {}
         if extra.get("better") and parent.team == 1:
-            armour = 1
+            armour = limit("tank_armor")
         t = Tank(x, y, ups, team=parent.team, shape=parent.shape, armour=armour)
         self.setup_ai(t, "random_target", "random")
         t.protect = 0.6
@@ -489,7 +504,7 @@ class Combat:
                 break
             if not touches(c, tank.x, tank.y, tank.half):     # start clear of the tank itself
                 line.append(c)
-                if len(line) >= CFG["temporary_wall_tiles"]:
+                if len(line) >= limit("temporary_wall"):
                     break
         return line
 
@@ -569,7 +584,7 @@ class Combat:
     def raise_shield(self, tank):
         if not tank.alive or tank.helpless or not tank.shield_ready or tank.shield:
             return False
-        tank.shield, tank.shield_time, tank.shield_ready = tank.shield_kind, CFG["shield_duration"], False
+        tank.shield, tank.shield_time, tank.shield_ready = tank.shield_kind, limit(tank.shield_kind + "_shield"), False
         self.events.append(("click", tank.x, tank.y))
         return True
 
@@ -577,7 +592,7 @@ class Combat:
         if not tank.alive or tank.helpless or not tank.dash_ready:
             return False
         tank.dash_ready = False
-        tank.dash_time = 3 + tank.ups.get("longer_dash", 0)
+        tank.dash_time = limit("dash", 2) + tank.ups.get("longer_dash", 0) * limit("longer_dash")
         return True
 
     def has_room(self, tank, x, y):
@@ -588,7 +603,7 @@ class Combat:
         """Where a jump that way comes down: the full distance, or the nearest place short of it."""
         length = math.hypot(dx, dy)
         for part in range(8, 1, -1):
-            reach = CFG["jump_tiles"] * TILE * part / 8
+            reach = limit("jump") * TILE * part / 8
             x, y = tank.x + dx / length * reach, tank.y + dy / length * reach
             for spot in ((x, y), centre(cell_of(x, y))):        # lined up with the tile if that helps
                 if math.dist(spot, (tank.x, tank.y)) >= TILE / 2 and self.has_room(tank, *spot):
@@ -611,21 +626,21 @@ class Combat:
     def fly(self, tank, dt):
         (ax, ay), (bx, by), seconds = tank.flight
         seconds += dt
-        part = min(1, seconds / CFG["jump_seconds"])
+        part = min(1, seconds / limit("jump", 2))
         tank.x, tank.y = ax + (bx - ax) * part, ay + (by - ay) * part
-        tank.vx, tank.vy = (bx - ax) / CFG["jump_seconds"], (by - ay) / CFG["jump_seconds"]
+        tank.vx, tank.vy = (bx - ax) / limit("jump", 2), (by - ay) / limit("jump", 2)
         tank.flight = (tank.flight[0], tank.flight[1], seconds)
         if part >= 1:
             tank.flight, tank.vx, tank.vy, tank.oil_at = None, 0.0, 0.0, (tank.x, tank.y)
             if tank.ups.get("heavy_landing"):
-                self.wave(tank)
+                radius = limit("heavy_landing", 2) * TILE
+                self.wave(tank, radius)
                 for t in self.foes(tank):
-                    if not t.flight and dist(t, tank) <= CFG["wave_radius_tiles"] * TILE + t.r:
-                        t.stun, t.hook = CFG["stun_seconds"], None
+                    if not t.flight and dist(t, tank) <= radius + t.r:
+                        t.stun, t.hook = limit("heavy_landing"), None
 
-    def wave(self, tank):
+    def wave(self, tank, radius):
         """Destroys every bullet near a tank."""
-        radius = CFG["wave_radius_tiles"] * TILE
         for b in self.bullets:
             if dist(b, tank) <= radius:
                 b.alive = False
@@ -647,7 +662,7 @@ class Combat:
     def pull(self, tank, dt):
         """Drag a tank towards its hook until it is there or something stops it."""
         before = math.dist(tank.hook, (tank.x, tank.y))
-        self.move(tank, tank.hook[0] - tank.x, tank.hook[1] - tank.y, dt, speed=CFG["grapple_speed"])
+        self.move(tank, tank.hook[0] - tank.x, tank.hook[1] - tank.y, dt, speed=limit("grapple"))
         tank.vx = tank.vy = 0.0          # too quick for enemies to lead their shots
         if before - math.dist(tank.hook, (tank.x, tank.y)) < 0.25:
             tank.hook = None
@@ -684,37 +699,37 @@ class Combat:
             tank.armour -= 1
             self.events.append(("hit", tank.x, tank.y))
             if tank.player:
-                self.run.lose_one("tank_armor")
+                self.run.keep_only("tank_armor", tank.armour)
             for friend, record in getattr(self, "friend_links", []):
                 if friend is tank:
-                    record["armour"] = 0
+                    record["armour"] = tank.armour
             if tank.ups.get("reactive_armor"):
-                self.wave(tank)
-                tank.protect = CFG["reactive_armor_seconds"]
+                self.wave(tank, limit("reactive_armor", 2) * TILE)
+                tank.protect = limit("reactive_armor")
             return
         if attacker is tank and not bomb and tank.ups.get("friendly_fire_defence"):
             return
-        tank.hull -= 0.5 if rubber else 1
-        if tank.hull <= 0:
+        tank.hull -= 1 / max(1, limit("rubber_bullets", 2)) if rubber else 1
+        if tank.hull < 0.001:
             self.destroy(tank, attacker)
 
     def destroy(self, tank, attacker):
         tank.alive = False
         self.events.append(("death", tank.x, tank.y))
         if attacker.alive and attacker is not tank and attacker.ups.get("momentum"):
-            attacker.momentum_time = 2.0
+            attacker.momentum_time = limit("momentum")
         if self.marked and tank in self.originals:       # the first enemy to fall
             if tank is self.marked:
-                self.stats["bounty"] = CFG["bounty_gold"]
+                self.stats["bounty"] = limit("bounty")
             self.marked = None
         if tank in self.originals and self.run.count("scraps"):
             self.scraps.append((tank.x, tank.y))
         for friend, record in self.friend_links:
             if friend is tank:           # lost for good
                 self.run.friendlies.remove(record)
-                self.run.lose_one("friendly")
+                self.run.keep_only("friendly", len(self.run.friendlies))
         if tank.ups.get("splitting"):
-            for _ in range(2):
+            for _ in range(limit("splitting")):
                 self.spawn(tank, {})
 
     # ---- elements ----
@@ -723,9 +738,9 @@ class Combat:
         if b.frost_at and dist_to(b, b.frost_at) < FROST_CELL / 2:
             return
         b.frost_at, ups = (b.x, b.y), b.owner.ups
-        seconds = CFG["frost_seconds"] + ups.get("lingering_frost", 0)
-        speed = CFG["frost_speed_percent"] / 100 * 0.9 ** ups.get("deep_freeze", 0)
-        reach = CFG["frost_radius_tiles"] * TILE + FROST_CELL * 0.75   # so a tank one tile away is always in it
+        seconds = limit("frost_bullet", 2) + ups.get("lingering_frost", 0) * limit("lingering_frost")
+        speed = limit("frost_bullet") / 100 * (1 - limit("deep_freeze") / 100) ** ups.get("deep_freeze", 0)
+        reach = limit("frost_bullet", 3) * TILE + FROST_CELL * 0.75   # so a tank one tile away is always in it
         for x in range(int((b.x - reach) // FROST_CELL), int((b.x + reach) // FROST_CELL) + 1):
             for y in range(int((b.y - reach) // FROST_CELL), int((b.y + reach) // FROST_CELL) + 1):
                 middle = ((x + 0.5) * FROST_CELL, (y + 0.5) * FROST_CELL)
@@ -739,16 +754,18 @@ class Combat:
         return self.frost.get((int(thing.x // FROST_CELL), int(thing.y // FROST_CELL), 1 - team))
 
     def strike(self):
-        """Lightning Bullets destroy enemy bullets near them."""
+        """Lightning Bullets destroy enemy bullets near them, nearest first, until they have used up their strikes."""
         struck = []
         for b in self.bullets:
-            if b.element == "lightning" and b.alive:
-                for o in self.bullets:
-                    if o.alive and not o.big and o.owner.team != b.owner.team and dist(b, o) <= b.owner.arc:
-                        struck.append(o)
-                        self.zap(b, o)
-                        if b.owner.ups.get("static_charge"):
-                            b.owner.cooldown = 0
+            if b.strikes and b.alive:
+                near = [o for o in self.bullets if o.alive and not o.big and o not in struck
+                        and o.owner.team != b.owner.team and dist(b, o) <= b.owner.arc]
+                for o in sorted(near, key=lambda o: dist(b, o))[:b.strikes]:
+                    b.strikes -= 1
+                    struck.append(o)
+                    self.zap(b, o)
+                    if b.owner.ups.get("static_charge"):
+                        b.owner.cooldown = 0
         for o in struck:                 # afterwards, so two Lightning Bullets destroy each other
             o.alive = False
 
@@ -772,7 +789,7 @@ class Combat:
     def leave_oil(self, tank):
         if tank.ups.get("oil_trail") and math.dist(tank.oil_at, (tank.x, tank.y)) >= OIL_RADIUS:
             tank.oil_at = (tank.x, tank.y)
-            self.oil.append([tank.x, tank.y, tank.team, CFG["oil_seconds"]])
+            self.oil.append([tank.x, tank.y, tank.team, limit("oil_trail")])
 
     def move(self, tank, dx, dy, dt, max_step=None, speed=None):
         """Drive one step. `speed` replaces the tank's own speed, for the grapple."""
@@ -787,11 +804,11 @@ class Combat:
         if driving:
             speed = tank.speed * tank.boost
             if tank.dash_time > 0:
-                speed *= 2
+                speed *= limit("dash")
             if tank.momentum_time > 0:
-                speed *= 1.5
+                speed *= limit("momentum", 2)
             if self.oil and self.oiled(tank):
-                speed *= 0.5
+                speed *= limit("oil_trail", 2) / 100
             cold = self.chill(tank, tank.team) if self.frost else None
             if cold:
                 speed *= cold[1]
@@ -819,7 +836,7 @@ class Combat:
             tank.heading = math.atan2(tank.y - oy, tank.x - ox)
         self.leave_oil(tank)
         tank.edge_push = tank.edge_push + dt if edge and driving else 0.0
-        if tank.edge_push >= CFG["wrap_push_seconds"] and tank.ups.get("wrap_around"):
+        if tank.edge_push >= limit("wrap_around") and tank.ups.get("wrap_around"):
             tank.edge_push = 0.0
             self.wrap(tank, *edge)
 
@@ -1099,8 +1116,8 @@ class Combat:
         self.time += dt
         for t in self.tanks:
             cold = self.chill(t, t.team)
-            if cold and cold[2] and not t.flight:        # Numbing Cold: only half the time counts
-                t.cooldown += min(t.cooldown, dt) / 2
+            if cold and cold[2] and not t.flight:        # Numbing Cold: only some of the time counts
+                t.cooldown += min(t.cooldown, dt) * (1 - limit("numbing_cold") / 100)
             for attr in ("cooldown", "dash_time", "momentum_time", "protect", "stun"):
                 setattr(t, attr, max(0, getattr(t, attr) - dt))
             if t.shield:
@@ -1130,7 +1147,7 @@ class Combat:
         for s in list(self.scraps):
             if math.hypot(p.x - s[0], p.y - s[1]) < p.r + 8:
                 self.scraps.remove(s)
-                self.stats["scraps"] += 0.5
+                self.stats["scraps"] += limit("scraps")
                 self.events.append(("click", *s))
 
     def hit_wall(self, bullet, cell):
@@ -1232,7 +1249,7 @@ class Combat:
         owner = b.owner
         if owner.power_ready and owner is not t and owner.team == t.team:
             owner.power_ready = False
-            t.boost = 1.2                # no damage from a Power Up shot
+            t.boost = 1 + limit("power_up") / 100                # no damage from a Power Up shot
             return
         if owner.player and t.team != 0:
             s = self.stats
@@ -1247,10 +1264,10 @@ class Combat:
             return
         if b.element == "fire" and not t.alive and owner.ups.get("wildfire"):
             self.events.append(("blast", t.x, t.y))
-            for other in self.others_near(t, owner, CFG["wave_radius_tiles"] * TILE):
+            for other in self.others_near(t, owner, limit("wildfire") * TILE):
                 self.damage(other, owner)
         elif b.element == "lightning" and owner.ups.get("chain_lightning"):
-            for other in self.others_near(t, owner, CFG["chain_lightning_tiles"] * TILE)[:1]:
+            for other in self.others_near(t, owner, limit("chain_lightning") * TILE)[:1]:
                 self.zap(t, other)
                 self.damage(other, owner)
 

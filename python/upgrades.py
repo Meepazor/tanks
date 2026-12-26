@@ -1,6 +1,8 @@
 """The run: owned upgrades, shop, enemy upgrade rolls, rewards. No pygame here."""
 import json
+import math
 import random
+import re
 
 from . import SETTINGS
 
@@ -14,6 +16,46 @@ BASICS = [u["internal_name"] for u in UPGRADES if "B" in u["category"]]
 MAX_COPIES = 10
 RMB_UPGRADES = {"temporary_wall": "wall", "big_bullet": "big", "decoy": "decoy"}     # what RMB does with each
 SHIFT_UPGRADES = ("dash", "jump", "grapple")
+ELEMENTS = {"fire_bullet": "fire", "frost_bullet": "frost", "lightning_bullet": "lightning"}
+# how many "limits" each upgrade needs in upgrades.json; the upgrades document says what each one is
+LIMITS_NEEDED = dict.fromkeys("""
+    re_roll barter faster_shots faster_tank smaller_tank tank_armor front_shield full_shield tank_bubble
+    temporary_wall tank_engineering more_bombs many_grand_bullets bouncy_big_bullets bouncy_bullets
+    more_bullets bullet_hell splitting power_up money_money_money cheaper_re_rolls even_cheaper_re_rolls
+    scraps friendly bombertank quick_reload longer_dash short_fuse shorter_fuse extra_life extra_springs
+    grapple wrap_around bounty long_throw fire_bullet melting_point wildfire deep_freeze lingering_frost
+    numbing_cold longer_arcs chain_lightning forked_lightning
+""".split(), 1) | {"bigger_bombs": 2, "big_bullet": 3, "rubber_bullets": 2, "interesting": 2, "free_re_rolls": 2,
+                 "dash": 2, "momentum": 2, "jump": 2, "heavy_landing": 2, "oil_trail": 2, "reactive_armor": 2,
+                 "frost_bullet": 3, "lightning_bullet": 2}
+
+
+def check_limits():
+    """Say what is wrong with upgrades.json at once, rather than stopping in the middle of a run."""
+    for u in UPGRADES:
+        limits = u.get("limits", [])
+        shown = [int(n) for n in re.findall(r"{(\d+)}", u["description"])]
+        needed = max([LIMITS_NEEDED.get(u["internal_name"], 0), *shown])
+        if len(limits) < needed or 0 in shown:
+            raise ValueError(f"settings/upgrades.json: {u['name']} needs {needed} limits, numbered from 1")
+
+
+check_limits()
+
+
+def limit(name, number=1):
+    """One of an upgrade's limits, counted from 1. An upgrade missing from upgrades.json has no effect."""
+    return BY_NAME[name]["limits"][number - 1] if name in BY_NAME else 0
+
+
+def describe(u):
+    """The description, with {1}, {2} and so on replaced by the upgrade's limits."""
+    return re.sub(r"{(\d+)}", lambda m: f"{u['limits'][int(m[1]) - 1]:g}", u["description"])
+
+
+def instances(amount, name):
+    """How many copies of an upgrade it takes to have this many of what it gives."""
+    return math.ceil(amount / max(1, limit(name)))
 
 
 def cats(u):
@@ -33,7 +75,7 @@ def requirements_met(u, owned):
 
 
 def group_taken(u, owned):
-    """Only one upgrade from each "group" in upgrades.json can be owned at a time."""
+    """Enemies can only have one upgrade from each "group" in upgrades.json."""
     return "group" in u and any(k and n != u["internal_name"] and BY_NAME.get(n, {}).get("group") == u["group"]
                                 for n, k in owned.items())
 
@@ -41,12 +83,14 @@ def group_taken(u, owned):
 def available(u, owned):
     have = owned.get(u["internal_name"], 0)
     limit = MAX_COPIES if repeatable(u) else 1
-    return have < limit and requirements_met(u, owned) and not group_taken(u, owned)
+    return have < limit and requirements_met(u, owned)
 
 
 # ---- enemies ----
 def enemy_can_take(u, owned):
     if "F" in u["category"] or "B" in u["category"] or not available(u, owned):
+        return False
+    if group_taken(u, owned):
         return False
     return not (u.get("needs_bombertank") and not owned.get("bombertank"))
 
@@ -92,6 +136,7 @@ class Run:
         self.offers = [None] * 6
         self.free_rerolls = 0
         self.rmb = "bomb"
+        self.element = None            # "fire", "frost" or "lightning", once one is owned
         self.shift = None              # "dash", "jump" or "grapple", once one is owned
         self.beaten = set()
         self.earned_achievements = {}  # level key -> set of achievement names
@@ -151,7 +196,7 @@ class Run:
         else:
             self.offers = [None] * 6
             self.fill_shop()
-        self.free_rerolls = self.count("free_re_rolls")
+        self.free_rerolls = self.count("free_re_rolls") * limit("free_re_rolls")
 
     def can_buy(self, i):
         o = self.offers[i]
@@ -170,36 +215,39 @@ class Run:
             self.hold_bought += 1
             return True
         if name == "extra_life":
-            self.lives += 1
+            self.lives += limit("extra_life")
             self.extra_lives_bought += 1
         self.owned[name] = self.count(name) + 1
         if name == "friendly":
-            self.friendlies.append({"armour": 1 if self.count("better_friendlies") else 0})
+            armour = limit("tank_armor") if self.count("better_friendlies") else 0
+            self.friendlies += [{"armour": armour} for _ in range(limit("friendly"))]
         elif name == "better_friendlies":
             for f in self.friendlies:
-                f["armour"] = 1
+                f["armour"] = limit("tank_armor")
         elif name == "free_re_rolls":
-            self.free_rerolls += 1
+            self.free_rerolls += limit("free_re_rolls")
         elif name in RMB_UPGRADES and self.rmb == "bomb":
             self.rmb = RMB_UPGRADES[name]
         elif name in SHIFT_UPGRADES and not self.shift:
             self.shift = name
+        elif name in ELEMENTS and not self.element:
+            self.element = ELEMENTS[name]
         return True
 
     def reroll_cost(self):
         if self.free_rerolls:
-            return 0
-        if self.count("even_cheaper_re_rolls"):
-            return 1
-        return 2 if self.count("cheaper_re_rolls") else 3
+            return limit("free_re_rolls", 2)
+        for name in ("even_cheaper_re_rolls", "cheaper_re_rolls"):
+            if self.count(name):
+                return limit(name)
+        return limit("re_roll")
 
     def reroll(self):
         if not self.count("re_roll") or self.gold < self.reroll_cost():
             return False
+        self.gold -= self.reroll_cost()
         if self.free_rerolls:
             self.free_rerolls -= 1
-        else:
-            self.gold -= self.reroll_cost()
         self.fill_shop()
         return True
 
@@ -217,18 +265,20 @@ class Run:
         self.owned[name] -= 1
         if not self.owned[name]:
             del self.owned[name]
-        self.gold += 2
+        self.gold += limit("barter")
         if name == "friendly":
-            self.friendlies.pop()
+            del self.friendlies[self.count("friendly") * limit("friendly"):]
         elif name == "better_friendlies":
             for f in self.friendlies:
                 f["armour"] = 0
         elif name == "free_re_rolls":
-            self.free_rerolls = max(0, self.free_rerolls - 1)
+            self.free_rerolls = max(0, self.free_rerolls - limit("free_re_rolls"))
         if self.rmb not in self.rmb_options():
             self.rmb = self.rmb_options()[-1]
         if self.shift not in self.shift_options():
             self.shift = next(iter(self.shift_options()), None)
+        if self.element not in self.element_options():
+            self.element = next(iter(self.element_options()), None)
         return True
 
     def rmb_options(self):
@@ -237,8 +287,12 @@ class Run:
     def shift_options(self):
         return [name for name in SHIFT_UPGRADES if self.count(name)]
 
-    def lose_one(self, name):
-        if self.count(name):
+    def element_options(self):
+        return [element for name, element in ELEMENTS.items() if self.count(name)]
+
+    def keep_only(self, name, amount):
+        """Lose copies of an upgrade for good, once too little of what they gave is left."""
+        while self.count(name) > instances(amount, name):
             self.owned[name] -= 1
             if not self.owned[name]:
                 del self.owned[name]
@@ -251,9 +305,9 @@ class Run:
             rows.append(("Enemy tanks", enemies))
             if bosses:
                 rows.append(("Boss bonus", bosses))
-            extra = self.count("money_money_money")
+            extra = self.count("money_money_money") * limit("money_money_money")
             if self.count("interesting"):
-                extra += int(start_gold // 5)
+                extra += start_gold // max(1, limit("interesting", 2)) * limit("interesting")
             extra += scraps
             if extra:
                 rows.append(("Upgrades", extra))

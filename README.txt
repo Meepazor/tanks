@@ -27,7 +27,8 @@ settings/
         map_merge_share: share of merged levels
         map_ring_cap: most levels at each Position, times the Position
     tanks.json         colours and shapes
-    upgrades.json      every upgrade: cost, category, requirements, enemy_weight
+    upgrades.json      every upgrade: cost, category, requirements, enemy_weight, limits
+        limits: the numbers it uses. {1} in a description shows the first, {2} the second
     achievements.json  names and descriptions
     font.json, sprites.json  pixel font and artwork
 

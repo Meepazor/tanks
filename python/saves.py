@@ -7,7 +7,7 @@ from datetime import datetime
 from . import GAME
 from .core import Grid, Level
 from .levelmap import LevelMap
-from .upgrades import BY_NAME, CATEGORIES, Offer, Run
+from .upgrades import BY_NAME, CATEGORIES, Offer, Run, limit
 
 FOLDER = GAME / "saves"    # runs in progress; lost runs go in saves/past
 VERSION = 1
@@ -153,7 +153,8 @@ def load(name):
 
 def write_run(root, run):
     e = ET.SubElement(root, "run", {k: repr(getattr(run, k)) for k in RUN_NUMBERS},
-                      rmb=run.rmb, shift=run.shift or "", holding=str(int(run.holding)), seed=reseed(run.rng))
+                      rmb=run.rmb, shift=run.shift or "", element=run.element or "",
+                      holding=str(int(run.holding)), seed=reseed(run.rng))
     add_upgrades(e, run.owned)
     for f in run.friendlies:
         ET.SubElement(e, "friendly", armour=str(f["armour"]))
@@ -172,10 +173,12 @@ def read_run(e):
     run.rng = random.Random(int(e.get("seed")))
     run.holding = e.get("holding") == "1"
     run.owned = read_upgrades(e)
-    run.friendlies = [{"armour": int(f.get("armour"))} for f in e.findall("friendly")][:run.count("friendly")]
+    run.friendlies = [{"armour": int(f.get("armour"))} for f in e.findall("friendly")][:run.count("friendly") * limit("friendly")]
     run.rmb = e.get("rmb") if e.get("rmb") in run.rmb_options() else "bomb"
     options = run.shift_options()      # saves from before Jump have no "shift"
     run.shift = e.get("shift") if e.get("shift") in options else next(iter(options), None)
+    options = run.element_options()
+    run.element = e.get("element") if e.get("element") in options else next(iter(options), None)
     for o in e.findall("offer"):
         if o.get("name") in BY_NAME:
             offer = run.offers[int(o.get("slot"))] = Offer(o.get("name"))
