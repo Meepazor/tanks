@@ -3,8 +3,11 @@ import math
 
 import pygame
 
+from . import terrain
 from .core import CFG, FROST_CELL, TILE
-from .gfx import EARTH, ELEMENT_COLOURS, PAD_COLOURS, PORTAL_COLOURS, look_of, zigzag
+from .gfx import (EARTH, ELEMENT_COLOURS, PAD_COLOURS, PORTAL_COLOURS, SHELL_COLOUR, boss_marks, charge_path, look_of,
+                  open_sides, shade, shell_at, track_bars, track_colour, zigzag)
+from .ground import Ground
 
 INK = (38, 40, 52)
 
@@ -24,19 +27,13 @@ class SmoothFont:
         return self.font.render(message, True, colour)
 
 
-def shade(colour, amount):
-    """Lighter for amount above zero, darker below."""
-    target = 255 if amount > 0 else 0
-    return tuple(round(v + (target - v) * abs(amount)) for v in colour)
-
-
 class ToyStyle:
     name = "Toy box"
 
     def __init__(self, art):
         self.art, self.ui = art, art["ui_toy"]
         self.cache = {}
-        self.ground, self.ground_key, self.ground_walls = None, None, set()
+        self.ground = Ground(self.paint_ground, self.paint_track, 79 / 72)
         self.tile = 72                   # screen pixels per map tile
         self.resize(1)
 
@@ -190,9 +187,13 @@ class ToyStyle:
         self.tile = max(2, int(min(aw / grid.w, ah / grid.h) * canvas.scale))
         w, h = grid.w * self.tile / canvas.scale, grid.h * self.tile / canvas.scale
         x, y = ax + (aw - w) / 2, ay + (ah - h) / 2
-        self.panel(canvas, (x - 6, y - 6, w + 12, h + 12), self.ui["border"])
+        for i, theme in enumerate(combat.themes):        # one side each when there are two
+            canvas.clip((x + w / 2 if i else canvas.left, -2000, canvas.width, 4000))
+            self.panel(canvas, (x - 6, y - 6, w + 12, h + 12), theme["border"], theme["border"])
+        canvas.clip()
         left, top = canvas.at(x, y)
         inside = pygame.Rect(round(left), round(top), grid.w * self.tile, grid.h * self.tile)
+        inside.clamp_ip(canvas.surface.get_rect())       # shaking must not push it out of the window
         self.draw_world(canvas.surface.subsurface(inside), combat, effects, laser)
         return self.tile / TILE / canvas.scale, x, y
 
@@ -207,7 +208,7 @@ class ToyStyle:
         img = self.smooth(("disc", tuple(colour), r, width), (half * 2, half * 2), colour[:3], paint)
         w.blit(img, (round(x) - half, round(y) - half))
 
-    def block(self, w, cell, colour):
+    def block(self, w, cell, colour, floor=(120, 120, 120)):
         t = self.tile
         k = t / 72                        # the sizes below are for a tile 72 pixels wide
 
@@ -215,45 +216,83 @@ class ToyStyle:
             def layer(shown, x, y, width, height, radius):
                 pygame.draw.rect(big, shown, [round(v * k * 2) for v in (x, y, width, height)],
                                  border_radius=round(radius * k * 2))
-            layer(shade(self.art["toy_floor"], -0.3), 6, 9, 70, 70, 14)
+            layer(shade(floor, -0.3), 6, 9, 70, 70, 14)
             layer(INK, 0, 0, 72, 72, 14)
             layer(shade(colour, -0.3), 3, 3, 66, 66, 12)
             layer(colour, 3, 3, 66, 55, 12)
             layer(shade(colour, 0.35), 10, 8, 52, 9, 4)
 
-        img = self.smooth(("block", t, tuple(colour)), (math.ceil(76 * k), math.ceil(79 * k)), INK, paint)
+        img = self.smooth(("block", t, tuple(colour), tuple(floor)), (math.ceil(76 * k), math.ceil(79 * k)), INK, paint)
         w.blit(img, (round(cell[0] * t), round(cell[1] * t)))
 
-    def ground_for(self, size, grid):
-        """The floor and the permanent walls, kept between frames. Only the parts that change are redrawn."""
-        key, walls = (size, self.tile, grid.w, grid.h), set(grid.walls)
-        if self.ground_key != key:
-            self.ground, self.ground_key = pygame.Surface(size), key
-            self.paint_ground(self.ground, grid, [(x, y) for x in range(grid.w) for y in range(grid.h)], walls)
-        elif self.ground_walls != walls:
-            t, reach = self.tile, math.ceil(self.tile * 79 / 72)
-            for x, y in self.ground_walls ^ walls:       # a wall's shadow spills onto its neighbours
-                self.ground.set_clip((x * t, y * t, reach, reach))
-                self.paint_ground(self.ground, grid, [(x + i, y + j) for i in (-1, 0, 1) for j in (-1, 0, 1)], walls)
-            self.ground.set_clip(None)
-        self.ground_walls = walls
-        return self.ground
+    def patch(self, surf, combat, kind, c):
+        """One tile of ice or water, with rounded corners at the edge of the patch."""
+        t, look, sides = self.tile, terrain.KINDS[kind], open_sides(combat.terrain[kind], c)
+        left, right, top, bottom = sides
 
-    def paint_ground(self, surf, grid, cells, walls):
-        t, mat = self.tile, self.art["toy_floor"]
+        def paint(big):
+            size, corner, rim = t * 2, round(t * 0.55), max(2, round(t / 12))
+            corners = {"border_top_left_radius": corner * (left and top), "border_top_right_radius": corner * (right and top),
+                       "border_bottom_left_radius": corner * (left and bottom),
+                       "border_bottom_right_radius": corner * (right and bottom)}
+            pygame.draw.rect(big, look["edge"], (0, 0, size, size), **corners)
+            pygame.draw.rect(big, look["colour"], (left * rim, top * rim, size - (left + right) * rim,
+                                                   size - (top + bottom) * rim), **corners)
+            thick = max(2, round(t / 14))
+            if kind == "ice":
+                for x, y, long in ((0.25, 0.6, 0.3), (0.55, 0.8, 0.22)):
+                    pygame.draw.line(big, shade(look["edge"], 0.45), (x * size, y * size),
+                                     ((x + long) * size, (y - long) * size), thick)
+            else:
+                for x, y in ((0.12, 0.32), (0.5, 0.72)):
+                    pygame.draw.arc(big, shade(look["colour"], 0.4), (x * size, y * size, 0.2 * size, 0.14 * size),
+                                    0, math.pi, thick)
+                    pygame.draw.arc(big, shade(look["colour"], 0.4), ((x + 0.18) * size, y * size, 0.2 * size, 0.14 * size),
+                                    math.pi, math.tau, thick)
+
+        floor = terrain.theme_at(combat.themes, c, combat.grid.w)["floor"]
+        surf.blit(self.smooth((kind, t, sides, tuple(floor)), (t, t), floor, paint), (c[0] * t, c[1] * t))
+
+    def paint_ground(self, surf, combat, cells, walls):
+        t = self.tile
         for x, y in cells:
-            if grid.inside((x, y)):
-                surf.fill(shade(mat, 0.07) if (x + y) % 2 else mat, (x * t, y * t, t, t))
-                self.disc(surf, shade(mat, -0.08), (x + 0.5) * t, (y + 0.5) * t, t / 18)
+            theme = terrain.theme_at(combat.themes, (x, y), combat.grid.w)
+            surf.fill(shade(theme["floor"], 0.1) if (x + y) % 2 else theme["floor"], (x * t, y * t, t, t))
+            for px, py in terrain.decal_at(theme, (x, y)):
+                self.disc(surf, theme["decal_colour"], (x + px / 16) * t, (y + py / 16) * t, t / 28)
+            for kind in ("ice", "water"):
+                if (x, y) in combat.terrain[kind]:
+                    self.patch(surf, combat, kind, (x, y))
+            if (x, y) in combat.terrain["launchers"]:
+                look = terrain.KINDS["launchers"]
+                for r, colour in ((0.45, INK), (0.42, look["edge"]), (0.33, look["colour"]), (0.22, look["edge"]),
+                                  (0.12, look["colour"])):
+                    self.disc(surf, colour, (x + 0.5) * t, (y + 0.5) * t, r * t)
         for c in sorted(walls.intersection(cells)):      # left to right, so a wall covers its neighbour's shadow
-            self.block(surf, c, self.art["toy_wall"])
+            theme = terrain.theme_at(combat.themes, c, combat.grid.w)
+            self.block(surf, c, theme["wall"], theme["floor"])
+
+    def paint_track(self, surf, combat, mark):
+        d, colour = self.tile / TILE, track_colour(combat, mark)
+        for a, b in track_bars(mark):
+            pygame.draw.line(surf, colour, [v * d for v in a], [v * d for v in b], max(1, round(2.5 * d)))
+
+    def draw_barrel(self, w, c):
+        look, t = terrain.KINDS["barrels"], self.tile
+        x, y = (c[0] + 0.5) * t, (c[1] + 0.5) * t
+        self.disc(w, (0, 0, 0, 60), x + t * 0.05, y + t * 0.1, t * 0.42)
+        for r, colour in ((0.42, INK), (0.38, look["colour"]), (0.29, shade(look["colour"], -0.25)),
+                          (0.25, look["colour"]), (0.16, look["edge"]), (0.07, INK)):
+            self.disc(w, colour, x, y, t * r)
 
     def draw_world(self, w, combat, effects, laser):
         grid, d = combat.grid, self.tile / TILE      # d is screen pixels per game unit
-        w.blit(self.ground_for(w.get_size(), grid), (0, 0))
+        w.blit(self.ground.get(w.get_size(), self.tile, combat, effects.tracks), (0, 0))
         pushed = {s.cell for s in combat.slides}
         for c, city in sorted(grid.temp.items()):
-            if c not in pushed:
+            if c in combat.barrels:
+                self.draw_barrel(w, c)
+            elif c not in pushed:
                 self.block(w, c, self.art["toy_city_wall" if city else "toy_temp_wall"])
 
         def dot(colour, x, y, r, width=0):
@@ -281,7 +320,24 @@ class ToyStyle:
             dot(INK, x, y, 9)
             dot((180, 188, 204), x, y, 7)
             dot((235, 240, 250), x - 2, y - 2, 2.5)
+        for tank in combat.tanks:
+            for x, y in charge_path(combat, tank):
+                dot(SHELL_COLOUR, x, y, 3.5)
+        for shell in combat.shells:      # closing in on where it will land
+            dot((*SHELL_COLOUR, 60), shell.x, shell.y, shell.radius)
+            dot(SHELL_COLOUR, shell.x, shell.y, shell.radius, 3)
+            dot(SHELL_COLOUR, shell.x, shell.y, max(2, round(shell.radius * (1 - shell.part) / 2) * 2), 2)
         for bomb in combat.bombs:
+            if bomb.barrel:              # about to go off, after another one did
+                dot((255, 240, 150), bomb.x, bomb.y, 20)
+                continue
+            if bomb.arming is not None:  # a mine: flat, with a light that comes on when it is ready
+                lit = bomb.arming <= 0 and int(combat.time * (12 if bomb.timer < math.inf else 2)) % 2
+                dot(INK, bomb.x, bomb.y, 13)
+                dot((255, 205, 60), bomb.x, bomb.y, 11)
+                dot(INK, bomb.x, bomb.y, 6)
+                dot((255, 60, 60) if lit else (130, 50, 50), bomb.x, bomb.y, 4)
+                continue
             flash = bomb.timer <= CFG["bomb_flash"] and int(bomb.timer * 8) % 2 == 0
             dot(INK, bomb.x, bomb.y, bomb.r + 2)
             dot((255, 232, 110) if flash else (68, 70, 92), bomb.x, bomb.y, bomb.r)
@@ -290,8 +346,9 @@ class ToyStyle:
         for x, y in laser:
             dot((235, 50, 60), x, y, 1.6)
         for s in combat.slides:
-            self.block(w, s.place, self.art["toy_wall" if s.kind == "wall" else
-                                            "toy_city_wall" if s.kind else "toy_temp_wall"])
+            wall = terrain.theme_at(combat.themes, s.cell, grid.w)["wall"]
+            self.block(w, s.place, wall if s.kind == "wall" else
+                       self.art["toy_city_wall" if s.kind else "toy_temp_wall"])
 
         for tank in combat.tanks:                # soft shadows under every tank
             if tank.under > 0:           # only a mound of earth shows
@@ -318,6 +375,8 @@ class ToyStyle:
             size, y = max(8, round(tank.size * (1 + 0.3 * up) * d)), tank.y - 20 * up
             for img in self.tank_images(look_of(self.art, tank), size, tank.heading, tank.aim):
                 w.blit(img, (round(tank.x * d - img.get_width() / 2), round(y * d - img.get_height() / 2)))
+            for mark in boss_marks(tank):
+                dot(*mark)
             for i in range(min(tank.armour, 3)):
                 dot((225, 232, 244), tank.x, y, tank.r * (1.3 + 0.35 * up) + i * 4, 2)
             if tank.protect > 0 and (tank.ups.get("reactive_armor") or tank.ups.get("rewind")):
@@ -339,12 +398,18 @@ class ToyStyle:
             elif tank.shield:
                 dot((120, 220, 255, 70), tank.x, y, r)
                 dot((200, 244, 255, 220), tank.x, y, r, 2.7)
+        for shell in combat.shells:
+            x, y = shell_at(shell)
+            dot(INK, x, y, 9)
+            dot((150, 156, 172), x - 2, y - 2, 4)
         for start, end, _, _ in combat.zaps:
             pygame.draw.lines(w, ELEMENT_COLOURS["lightning"], False, [(x * d, y * d) for x, y in zigzag(start, end)],
                               max(2, round(3 * d)))
         for x, y, radius, left in combat.waves:
             dot((190, 240, 255), x, y, radius * (1 - left / 0.6), 4)
-        for x, y, radius, life in effects:
+        for x, y, _, _, size, colour, left, total in effects.debris:
+            dot(colour, x, y, max(1, round(size * left / total * 2) / 2))
+        for x, y, radius, life in effects.blasts:
             spread, fade = radius * (1 - life / 0.6) * d, int(255 * min(1, life / 0.3))
             self.burst(w, x * d, y * d, spread, fade)
 

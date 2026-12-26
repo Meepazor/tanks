@@ -10,12 +10,15 @@ os.environ.setdefault("SDL_WINDOWS_DPI_AWARENESS", "permonitorv2")
 
 import pygame
 
-from python import SETTINGS, gfx, saves
+from python import SETTINGS, bosses, gfx, saves, terrain
 from python.audio import Audio
 from python.canvas import Canvas
-from python.core import CFG, Combat
+from python.core import CFG, TILE, Combat, centre
+from python.effects import Effects
 from python.levelmap import LevelMap
+from python.options import Options
 from python.toy import ToyStyle
+from python.tutorial import RUN_NOTES, STAGES, Stage
 from python.upgrades import (ACHIEVEMENTS, BY_NAME, CATEGORY_NAMES, REPAIRS, UPGRADES, Run, cats, describe, limit,
                              repeatable, roman)
 
@@ -26,6 +29,17 @@ WHITE, BLACK = (246, 246, 246), (24, 20, 37)
 ACHIEVEMENT_NAMES = {a["internal_name"]: a["name"] for a in ACHIEVEMENTS}
 RING_GAP, NODE_SIZE = 120, 24          # map distances before zooming
 SAVES_PER_PAGE, PAST_PER_PAGE = 6, 9
+MENU_STATES = ("menu", "past", "past_detail", "style", "options", "controls", "learned")
+CONTROLS = (
+    ("In combat", (("Move", "W A S D"), ("Aim", "Mouse"), ("Shoot", "Left click"),
+                   ("Bomb, or what you picked in the Shop", "Right click"),
+                   ("Shield (Front Shield or Full Shield)", "Space"),
+                   ("Dash, Jump, Grapple, Tunnel or Afterimage", "Shift"),
+                   ("Push a wall (Bulldozer)", "Drive into it"), ("Pause", "Esc"))),
+    ("On the map", (("Choose a level", "Left click"), ("Move around", "Drag"), ("Zoom", "Mouse wheel"))),
+    ("Anywhere", (("Continue", "Enter"), ("Go back", "Esc"), ("Music on or off", "M"),
+                  ("Fullscreen on or off", "F11 or Alt+Enter"))),
+)
 OWNED_PER_PAGE = 21                    # upgrades listed in the shop: 7 rows of 3
 
 
@@ -54,11 +68,14 @@ class Game:
         pygame.mixer.pre_init(22050, -16, 1, 256)
         pygame.init()
         pygame.display.set_caption("Tank Roguelike")
-        self.fullscreen, self.window_size = CFG["fullscreen"], CFG["window"]
+        self.options = Options()
+        self.fullscreen, self.window_size = self.options.fullscreen, CFG["window"]
         self.open_window()
         self.styles = [gfx.PixelStyle(ART), ToyStyle(ART)]
         self.style = self.styles[0]
-        self.audio = Audio()
+        self.audio = Audio(self.options)
+        self.tutorial = None              # the Stage being played, during the tutorial
+        self.back = "menu"                # where Options and Controls go back to
         self.clock = pygame.time.Clock()
         self.view = None               # layout scale and offset in the window
         self.world_view = (1, 0, 0)    # world scale and offset in the layout
@@ -78,9 +95,48 @@ class Game:
     def toggle_fullscreen(self):
         if not self.fullscreen:
             self.window_size = self.screen.get_size()
-        self.fullscreen = not self.fullscreen
+        self.fullscreen = self.options.fullscreen = not self.fullscreen
+        self.options.save()
         self.open_window()
         self.fit_window()
+
+    # ---- options, controls and tutorial ----
+    def open_screen(self, name):
+        self.back, self.state = self.state, name
+
+    def leave_screen(self):
+        if self.back == "paused":
+            self.state = "paused"
+        else:
+            self.open_menu()
+
+    def toggle_music(self):
+        self.audio.toggle_music()
+        self.options.music_on = self.audio.music_on
+        self.options.save()
+
+    def toggle_shake(self):
+        self.options.shake = not self.options.shake
+        self.options.save()
+
+    def change_volume(self, name, step):
+        """In steps of 10%."""
+        setattr(self.options, name, max(0, min(10, round(getattr(self.options, name) * 10) + step)) / 10)
+        self.audio.set_volumes(self.options.music, self.options.sound)
+        self.options.save()
+
+    def start_tutorial(self, number=0, again=False):
+        self.run_state, self.lost, self.save_failed = Run(CFG["player_lives"]), None, False
+        self.tutorial = Stage(number, self.run_state, again)
+        self.level = self.tutorial.level
+        self.prepare()
+        self.state = "play"
+
+    def music_scene(self):
+        state = self.back if self.state in ("options", "controls") else self.state
+        if state not in ("play", "paused", "died", "won", "over"):
+            return "calm"
+        return "boss" if any(t.kind for t in self.combat.originals) else "fight"
 
     def fit_window(self):
         """Match the layout to the window. Fonts and shapes are remade when its scale changes."""
@@ -117,6 +173,7 @@ class Game:
         self.saved = saves.list_saves()
         self.page = max(0, min(page, (len(self.saved) - 1) // SAVES_PER_PAGE))
         self.confirm = None               # (name, is it a Past Save) while asking about a delete
+        self.tutorial = None
         self.state = "menu"
 
     def open_past(self, page=0):
@@ -199,8 +256,8 @@ class Game:
         return self.node is self.map.start or self.node.beaten or self.lost is self.node
 
     def prepare(self):
-        self.combat = Combat(self.level, self.run_state)
-        self.effects, self.track_timer, self.end_timer = [], 0, 0
+        self.combat = self.tutorial.combat if self.tutorial else Combat(self.level, self.run_state)
+        self.effects, self.track_timer, self.end_timer = Effects(), 0, 0
         self.settled = False              # has the result of this fight been counted and saved?
 
     def start(self):
@@ -229,6 +286,8 @@ class Game:
         """Count and save the result at once, so quitting during the last explosion cannot undo it."""
         run, combat = self.run_state, self.combat
         self.settled = True
+        if self.tutorial:
+            return
         if combat.result == "won":
             self.scraps_paid, self.first_win = combat.stats["scraps"], not self.node.beaten
             bosses = sum(t.boss for t in combat.originals)
@@ -252,6 +311,13 @@ class Game:
 
     def finish(self):
         """Show the result once the final explosion has been seen."""
+        if self.tutorial:
+            number, won = self.tutorial.number, self.combat.result == "won"
+            if won and number + 1 == len(STAGES):
+                self.tutorial, self.state = None, "learned"
+            else:
+                self.start_tutorial(number + won, again=not won)
+            return
         if self.combat.result == "won":
             late = self.combat.stats["scraps"] - self.scraps_paid
             if late and self.first_win:   # scraps collected after the last enemy fell
@@ -284,7 +350,9 @@ class Game:
                 self.confirm = None
             elif self.state == "past_detail":
                 self.state = "past"
-            elif self.state in ("past", "style"):
+            elif self.state in ("options", "controls"):
+                self.leave_screen()
+            elif self.state in ("past", "style", "learned"):
                 self.open_menu()
         elif self.state == "style":
             for style, choice in zip(self.styles, (pygame.K_1, pygame.K_2)):
@@ -293,7 +361,7 @@ class Game:
                     self.choose_style(style)
 
     def key(self, key):
-        if self.state in ("menu", "past", "past_detail", "style"):
+        if self.state in MENU_STATES:
             self.menu_key(key)
             return
         p = self.combat.player
@@ -431,22 +499,23 @@ class Game:
 
     # ---- update ----
     def update(self, dt):
+        if self.effects.pause > 0:        # hold still for a moment when something big happens
+            self.effects.pause -= dt
+            return
         keys = pygame.key.get_pressed()
         move = (keys[pygame.K_d] - keys[pygame.K_a], keys[pygame.K_s] - keys[pygame.K_w])
         self.combat.update(dt, move, self.world_point(pygame.mouse.get_pos()))
         for name, x, y in self.combat.events:
             self.audio.play(name)
-            if name in ("blast", "death", "hit"):
-                radius = {"blast": CFG["bomb_blast_radius"], "death": 34, "hit": 10}[name]
-                self.effects.append([x, y, radius, 0.3])
+            self.effects.add(name, x, y, self.combat, lambda t: gfx.look_of(ART, t)["body"])
         self.combat.events.clear()
+        if self.tutorial:
+            self.tutorial.update()
         self.track_timer -= dt
         if self.track_timer <= 0 and any(t.moving for t in self.combat.tanks):
             self.audio.play("track")
             self.track_timer = 0.14
-        for e in self.effects:
-            e[3] -= dt
-        self.effects = [e for e in self.effects if e[3] > 0]
+        self.effects.update(dt, self.combat)
         if self.combat.result:
             if not self.settled:
                 self.settle()
@@ -480,7 +549,10 @@ class Game:
         if self.state == "play" and self.run_state.count("laser_sight") and p.alive and not p.away:
             path = self.combat.sight()
             laser = [(x, y) for x, y, _ in path[2::3]]
-        self.world_view = self.style.show_world(self.canvas, area, self.combat, self.effects, laser)
+        dx, dy = self.effects.offset() if self.state == "play" and self.options.shake else (0, 0)
+        shaken = (area[0] + dx, area[1] + dy, area[2], area[3])
+        scale, x, y = self.style.show_world(self.canvas, shaken, self.combat, self.effects, laser)
+        self.world_view = scale, x - dx, y - dy          # so that aiming stays steady
 
     def header(self, title, x=12):
         run = self.run_state
@@ -496,12 +568,20 @@ class Game:
                 x += self.font.size(message)[0] + 30
 
     def draw_play(self):
-        self.header("")
+        if self.tutorial:
+            for i, line in enumerate(self.wrap(self.tutorial.text, self.small, W - 24)[:2]):
+                self.text(line, (12, 5 + i * 17), self.small, self.ui["gold"], shadow=True)
+        else:
+            self.header("")
+        boss = next((t for t in self.combat.enemies if t.kind and t.alive), None)
+        if boss:
+            message = f"{bosses.BY_NAME[boss.kind]['name']}: {boss.armour + 1} hit" + ("s" if boss.armour else "")
+            self.text(message, (W - 12 - self.small.size(message)[0], 11), self.small, (255, 130, 210), shadow=True)
         self.draw_world((6, 40, W - 12, H - 76))
         p, parts = self.combat.player, []
         names = {"bomb": "bomb", "wall": f"wall ({p.walls_left})", "big": f"big bullet ({p.big_left})",
                  "decoy": f"decoy ({p.decoys_left})", "portal": f"portal ({p.portals_left})"}
-        if self.run_state.count("remote_detonator") and sum(b.owner is p for b in self.combat.bombs) >= p.max_bombs:
+        if self.run_state.count("remote_detonator") and sum(b.owner is p and not b.barrel for b in self.combat.bombs) >= p.max_bombs:
             names["bomb"] = "explode bomb"
         parts.append("RMB: " + names[p.rmb])
         if p.shield_kind:
@@ -516,6 +596,8 @@ class Game:
         if self.run_state.count("bulldozer"):
             parts.append(f"Push wall ({p.pushes_left})")
         parts.append("Esc: pause")
+        if self.tutorial:
+            parts.append(f"Tutorial {self.tutorial.number + 1} of {len(STAGES)}")
         self.text("   ".join(parts), (12, H - 25), self.small, shadow=True)
 
     def draw_map(self):
@@ -572,9 +654,15 @@ class Game:
         if hovered:
             self.draw_map_tooltip(hovered)
 
+    def boss_title(self, node):
+        if not node.boss:
+            return ""
+        return " - Boss" + (f": {bosses.BY_NAME[bosses.kind_for(node.level)]['name']}" if node.level else "")
+
     def draw_map_tooltip(self, node):
-        lines = [(f"Position {node.position}" + (" - Boss" if node.boss else ""), self.ui["gold"]),
+        lines = [(f"Position {node.position}" + self.boss_title(node), self.ui["gold"]),
                  (theme_name(node.categories), WHITE)]
+        lines += [(f["name"], f["theme"]["border"]) for f in terrain.features(node.categories)]
         if not node.level:
             lines.append(("Locked: beat the other level leading here", WHITE))
         else:
@@ -614,13 +702,14 @@ class Game:
             if t.boss:                # gold frame marks the boss
                 self.canvas.frame(self.ui["gold"], (x - 3, y - 3, 36, 36), 3)
             ups = ", ".join(BY_NAME[n]["name"] + (f" x{k}" if k > 1 else "") for n, k in t.ups.items())
-            lines = self.wrap(ups or "No upgrades", self.small, 268)
+            name = bosses.BY_NAME[t.kind]["name"] if t.kind else "Enemy tank"
+            lines = self.wrap((f"{name} boss - " if t.kind else "") + (ups or "No upgrades"), self.small, 268)
             room = max(1, row_height // 16 - 1)    # leave a gap between rows
             if len(lines) > room:        # say so rather than silently cutting the list
                 lines = lines[:room - 1] + ["+ more (hover)"]
             for j, line in enumerate(lines):
                 self.text(line, (x + 40, y + j * 16), self.small)
-            self.hovers.append(((x, y, 306, row_height), "Boss" if t.boss else "Enemy tank", t.ups))
+            self.hovers.append(((x, y, 306, row_height), name, t.ups, self.about_boss(t)))
         run = self.run_state
         scouting = run.count("scout") and not self.node.beaten
         if scouting:
@@ -640,9 +729,19 @@ class Game:
         for t in self.combat.tanks:
             r = max(18, t.r * scale * 1.3)
             name = "Your tank" if t.player else "Friendly tank" if t.team == 0 else \
-                "Extra enemy tank" if t.extra else "Boss" if t.boss else "Enemy tank"
-            self.hovers.append(((wx + t.x * scale - r, wy + t.y * scale - r, r * 2, r * 2), name, t.ups))
+                "Extra enemy tank" if t.extra else bosses.BY_NAME[t.kind]["name"] if t.kind else "Enemy tank"
+            self.hovers.append(((wx + t.x * scale - r, wy + t.y * scale - r, r * 2, r * 2), name, t.ups, self.about_boss(t)))
+        for feature in terrain.features(self.level.categories):       # and so do the level's own features
+            for c in self.combat.terrain[feature["kind"]]:
+                x, y = centre(c)
+                self.hovers.append(((wx + (x - TILE / 2) * scale, wy + (y - TILE / 2) * scale, TILE * scale, TILE * scale),
+                                    feature["name"], {}, describe(feature)))
         self.draw_tooltip()
+
+    def about_boss(self, tank):
+        if not tank.kind:
+            return ""
+        return f"Boss: takes {1 + CFG['boss_extra_hits']} hits, plus any armor. {describe(bosses.BY_NAME[tank.kind])}"
 
     def draw_tooltip(self):
         scale, ox, oy = self.view
@@ -652,8 +751,10 @@ class Game:
                       if h[0][0] <= mx <= h[0][0] + h[0][2] and h[0][1] <= my <= h[0][1] + h[0][3]), None)
         if not found:
             return
-        _, name, upgrades = found
+        _, name, upgrades, about = found
         entries = []                      # one block of (line, colour) for each upgrade
+        if about:
+            entries.append([(line, (255, 170, 225)) for line in self.wrap(about, self.small, 420)])
         for key, count in upgrades.items():
             u = BY_NAME[key]
             heading = u["name"] + (f" x{count}" if count > 1 else "")
@@ -791,13 +892,11 @@ class Game:
     def draw_menu(self):
         ui = self.ui
         self.text("Tank Roguelike", (W / 2, 80), self.big, ui["gold"], centred=True, shadow=True)
-        self.button((W / 2 - 250, 140, 240, 48), "New run", self.new_run)
-        self.button((W / 2 + 10, 140, 240, 48), "Past Saves", self.open_past)
-        hint = "M: music   F11: fullscreen"
-        self.text(hint, (W - 12 - self.small.size(hint)[0], 12), self.small, ui["muted"])
+        self.button((80, 140, 152, 48), "New run", self.new_run)
+        self.button((242, 140, 152, 48), "Past Saves", self.open_past)
         self.text("Saved runs", (80, 218), self.title, ui["muted"])
         if not self.saved:
-            self.text("No saved runs yet", (W / 2, 300), centred=True, colour=ui["muted"])
+            self.text("No saved runs yet. If you're new, try the Tutorial first", (W / 2, 300), centred=True, colour=ui["muted"])
         first = self.page * SAVES_PER_PAGE
         for i, (name, save) in enumerate(self.saved[first:first + SAVES_PER_PAGE]):
             y = 246 + i * 68
@@ -813,6 +912,9 @@ class Game:
                 self.text("This save cannot be read", (98, y + 34), self.small, (255, 130, 140))
             self.button((W - 200, y + 12, 104, 34), "Delete", lambda name=name: self.ask_delete(name))
         self.draw_pages(len(self.saved), SAVES_PER_PAGE)
+        self.button((404, 140, 152, 48), "Tutorial", self.start_tutorial)
+        self.button((566, 140, 152, 48), "Controls", lambda: self.open_screen("controls"))
+        self.button((728, 140, 152, 48), "Options", lambda: self.open_screen("options"))
         self.draw_confirm()
 
     def draw_past(self):
@@ -871,6 +973,62 @@ class Game:
         self.button((W / 2 - 170, top + 180, 160, 40), "Delete", self.delete_confirmed)
         self.button((W / 2 + 10, top + 180, 160, 40), "Keep", lambda: setattr(self, "confirm", None))
 
+    def backdrop(self):
+        """The background, tinted towards the level's path wherever a level is being shown."""
+        colour = self.ui["background"]
+        if self.state in MENU_STATES or self.state == "map":
+            return colour
+        looks = terrain.themes(self.level.categories)
+        for theme in looks:
+            colour = mix(colour, theme["border"], theme["tint"] / len(looks))
+        return colour
+
+    def draw_options(self):
+        ui, options = self.ui, self.options
+        self.text("Options", (W / 2, 80), self.big, ui["gold"], centred=True, shadow=True)
+        self.panel((180, 150, W - 360, 402))
+        for i, (label, name) in enumerate((("Music volume", "music"), ("Sound volume", "sound"))):
+            y, value = 180 + i * 72, getattr(options, name)
+            self.text(label, (214, y + 12))
+            self.button((520, y, 46, 42), "-", lambda name=name: self.change_volume(name, -1), value > 0)
+            self.text(f"{round(value * 100)}%", (618, y + 21), centred=True)
+            self.button((670, y, 46, 42), "+", lambda name=name: self.change_volume(name, 1), value < 1)
+        for i, (label, on, action) in enumerate((("Music", self.audio.music_on, self.toggle_music),
+                                                 ("Screen shake", options.shake, self.toggle_shake),
+                                                 ("Fullscreen", self.fullscreen, self.toggle_fullscreen))):
+            y = 324 + i * 72
+            self.text(label, (214, y + 12))
+            self.button((520, y, 196, 42), "On" if on else "Off", action)
+        self.button((180, 576, 130, 40), "Back", self.leave_screen)
+
+    def draw_controls(self):
+        ui, y = self.ui, 92
+        self.text("Controls", (W / 2, 50), self.big, ui["gold"], centred=True, shadow=True)
+        self.panel((80, y, W - 160, 546))
+        y += 16
+        for heading, rows in CONTROLS:
+            self.text(heading, (106, y), self.title, ui["gold"])
+            y += 28
+            for action, key in rows:
+                self.text(action, (126, y), self.body)
+                self.text(key, (W - 106 - self.body.size(key)[0], y), self.body, ui["gold"])
+                y += 27
+            y += 10
+        self.button((80, H - 62, 130, 40), "Back", self.leave_screen)
+
+    def draw_learned(self):
+        """The last page of the tutorial."""
+        ui, y = self.ui, 160
+        self.text("How a run works", (W / 2, 80), self.big, ui["gold"], centred=True, shadow=True)
+        self.panel((80, 140, W - 160, 440))
+        for note in RUN_NOTES:
+            for line in self.wrap(note, self.body, W - 240):
+                self.text(line, (120, y), self.body)
+                y += 22
+            y += 8
+        self.button((W / 2 - 250, 610, 240, 48), "New run", self.new_run)
+        self.button((W / 2 + 10, 610, 240, 48), "Menu", self.open_menu)
+
     def draw_style_choice(self):
         chosen = self.style
         self.text("Choose your style", (W / 2, 110), self.big, chosen.ui["gold"], centred=True, shadow=True)
@@ -888,11 +1046,18 @@ class Game:
     def draw(self):
         self.buttons, self.hovers = [], []
         self.fit_window()
-        self.screen.fill(self.ui["background"])
+        self.audio.set_scene(self.music_scene())
+        self.screen.fill(self.backdrop())
         if self.state == "style":
             self.draw_style_choice()
         elif self.state == "menu":
             self.draw_menu()
+        elif self.state == "options":
+            self.draw_options()
+        elif self.state == "controls":
+            self.draw_controls()
+        elif self.state == "learned":
+            self.draw_learned()
         elif self.state == "past":
             self.draw_past()
         elif self.state == "past_detail":
@@ -907,7 +1072,12 @@ class Game:
             self.draw_play()
             run = self.run_state
             if self.state == "paused":
-                self.overlay("Paused", ["Leaving goes back to your last save"], "Esc: resume    Q: menu")
+                note = "Leaving ends the tutorial" if self.tutorial else "Leaving goes back to your last save"
+                self.overlay("Paused", [note, "", ""], "Esc: resume    Q: menu")
+                for i, (label, action) in enumerate((
+                        ("Resume", self.advance_screen), ("Controls", lambda: self.open_screen("controls")),
+                        ("Options", lambda: self.open_screen("options")), ("Menu", self.open_menu))):
+                    self.button((112 + i * 188, 364, 172, 44), label, action)
             elif self.state == "died":
                 self.overlay("Tank destroyed", [f"{run.lives} lives left"], "Enter: try again")
             elif self.state == "won":
@@ -922,7 +1092,7 @@ class Game:
                 taken = [upgrade_label(n, k) for n, k in run.owned.items() if k]
                 lines = [f"Levels beaten: {run.levels_completed}", f"Total gold earned: {run.total_gold:g}G"]
                 self.overlay("You lose", lines + textwrap.wrap(", ".join(taken), 50)[:8], "Enter: menu")
-        if self.save_failed and self.state not in ("menu", "past", "past_detail", "style"):
+        if self.save_failed and self.state not in MENU_STATES:
             message = "Could not save"
             self.text(message, (W - 12 - self.small.size(message)[0], 12), self.small, (255, 90, 100), shadow=True)
         pygame.display.flip()
@@ -939,7 +1109,7 @@ class Game:
                     if event.key == pygame.K_F11 or alt_enter:
                         self.toggle_fullscreen()
                     elif event.key == pygame.K_m:
-                        self.audio.toggle_music()
+                        self.toggle_music()
                     else:
                         self.key(event.key)
                 elif event.type == pygame.MOUSEBUTTONDOWN:

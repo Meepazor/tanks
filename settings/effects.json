@@ -1,0 +1,13 @@
+{
+  "shake": {
+    "blast": 6, "barrel": 7, "shell": 5, "death": 4, "boss_death": 10, "player_death": 10, "crumble": 2, "slam": 3,
+    "most": 12, "seconds": 0.35
+  },
+  "pause": {"death": 0.04, "boss_death": 0.16, "player_death": 0.16},
+  "debris": {
+    "blast": 8, "barrel": 18, "shell": 8, "death": 16, "boss_death": 40, "player_death": 26, "crumble": 10, "hit": 3,
+    "speed": [50, 210], "size": [2, 5], "seconds": [0.3, 0.8],
+    "fire_colours": [[255, 214, 90], [255, 140, 50], [90, 80, 90]]
+  },
+  "tracks": {"gap": 7, "darken": 0.16, "most": 5000}
+}

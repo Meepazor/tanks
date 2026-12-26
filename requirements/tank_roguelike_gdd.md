@@ -53,6 +53,18 @@ Levels will be made up of random walls (each wall tile is 41% bigger than the st
     - If yes, same chance to stop as step 2, otherwise repeat this step
     - If not, revert the last wall and stop
 
+#### Path features
+
+Each category's levels have their own feature and colours, so the path the player is on is always clear. The start level has neither. Amounts, rules and colours are all in terrain.json, and the features are the same in the preview and on every attempt.
+
+- **Speed, ice:** the player slides on it, and every tank moves 25% faster on it. Enemies don't slide
+- **Defence, water:** tanks can't drive through it, but bullets fly over it. Jumping, tunnelling and similar moves can cross it
+- **Attack, explosive barrels:** they explode when hit, destroying any tank within 1.6 tiles and setting off other barrels. They stop tanks and bullets until then
+    - An enemy that can't hit its target shoots a barrel beside it, unless one of its own side is close to that barrel
+- **Utility, jump pads:** launch any tank up to 3.5 tiles the way it is driving, over walls and bullets. Nothing happens if there is nowhere to land
+
+There is a little more of each feature as _Position_ goes up, to a limit. Merged levels have both features, with 60% of the usual amount of each, and each half of the level has one path's colours. Water and barrels never cut off part of a level, and barrels are never within 2 tiles of where a tank starts.
+
 ### 3.2 Shop and Preparation
 
 Using gold earned in each fight, the player can choose upgrades for their tank to take into the next fight, with the player starting as a tank a fair amount weaker than the tank from _Wii Tanks_.
@@ -124,10 +136,25 @@ Enemy tanks are the base tank + random upgrades defined by:
 
 - Each enemy tank get random upgrades assigned until the cost exceeds the total gold the player has earned from rewards (1) to (3) (call it _T_) at the point the level is revealed, then the last upgrade applied is removed
     - Boss tanks are 20% larger and do the same as regular tanks except using _1.5T_, rather than _T_
+    - Every boss takes 2 more hits than a normal tank, on top of any armor, and is one of the four kinds in 3.3.5
 - When picking random upgrades, each has a _0.5^C_ chance to be an entirely random upgrade (where _C_ is the number of categories associated with the Level), and the remaining chance is for the upgrade to be a random one under one of the categories of the level
     - Within each of these, some upgrades will have a higher weighting to be picked at least once
     - There will also be some upgrades not applicable to enemies (ie any changes to the Shop, rewards, or lives of the player's tank) and some only applicable to enemies
     - Upgrades with two categories are calculated as two separate upgrades within this random assignment (so if a level has the same two categories as an upgrade, that upgrade is twice as likely to be applied)
+
+### 3.3.5 Combat - Bosses
+
+Each boss level has one of these four bosses, picked at random when the level is revealed. The boss is named on the map and in the preview, and it still moves, shoots and uses its upgrades like any other enemy. The numbers are defined in bosses.json, and the extra hits in settings.json.
+
+- **Minelayer:** drops a mine every 2.5 seconds, with up to 6 at once
+    - A mine is ready after 1 second, and goes off half a second after one of the player's tanks comes within 0.9 tiles
+    - Shooting a mine sets it off at once. The blast can hurt any tank, including the Minelayer
+- **Mortar:** lobs 3 shells over the walls every 4.5 seconds, one at the nearest of the player's tanks and two around it
+    - Red circles show where they will land, 1.5 seconds before they do. Walls don't block them, but a shield does, and they can hurt other enemies
+- **Ram:** when it has a clear line to a target, it shows its path for 0.8 seconds, then charges at 4 times its speed
+    - It destroys what it hits, and smashes any wall in its way except the edges of the level. Either way it is then stunned for 1.5 seconds. A shield stops it
+- **Mother Tank:** starts larger than other bosses and shrinks with every hit. Each hit knocks a small basic tank loose, and 2 more appear when it is destroyed
+    - The small tanks must be destroyed to win but give no gold
 
 ## 4. Starting Tanks
 
@@ -159,9 +186,21 @@ UI will be fairly simple and the tanks will be a very simple design, stylised ve
 
 The player picks a visual style at the start of each run: _Retro pixel_ or _Toy box_.
 
+The start menu also has:
+
+- **Tutorial:** three small levels that teach moving and shooting, bombs, and fighting an enemy that shoots back, then a page about how a run works. Losing restarts that level, and nothing is saved
+- **Controls:** every control, including those unlocked by upgrades
+- **Options:** music volume, sound volume, music on or off, screen shake on or off, and fullscreen. These are remembered
+
+Controls and Options can also be opened while the game is paused.
+
+#### Impact effects
+
+Explosions, destroyed tanks and broken walls shake the screen and throw out debris, and the game holds still for a split second when a tank is destroyed (longer for a boss or the player). Tanks leave track marks. None of this changes the rules or the player's aim. The strengths are in effects.json.
+
 ### 7. Sound
 
-A simple short tune loops throughout the game, and M turns it on or off
+Three simple tunes loop during the game: a calm one for the menus, map and Shop, one for combat, and a faster one for levels with a boss. M turns music on or off
 
 Bullets make little explosions sounds when they fire or hit something Clicking items in the menus, map or shop make little click sounds Bombs make the same click sound when they're placed Bombs make larger explosion sounds when they explode Tanks make larger explosion sounds when they are destroyed Tanks make little track movement while they move
 

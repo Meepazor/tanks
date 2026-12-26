@@ -4,9 +4,11 @@ import math
 
 import pygame
 
-from . import SETTINGS
+from . import SETTINGS, terrain
 from .canvas import crisp
 from .core import CFG, FROST_CELL, TILE
+from .effects import EFFECTS
+from .ground import Ground
 
 GLYPHS = {k: [int(row, 16) for row in v.split()] for k, v in json.loads((SETTINGS / "font.json").read_text()).items()}
 SPRITES = json.loads((SETTINGS / "sprites.json").read_text())
@@ -82,6 +84,39 @@ def tank_part(part, look, pixels, angle):
     return cached((part, tuple(look["body"]), pixels, step), make)
 
 
+def shade(colour, amount):
+    """Lighter for amount above zero, darker below."""
+    target = 255 if amount > 0 else 0
+    return tuple(round(v + (target - v) * abs(amount)) for v in colour)
+
+
+def themed_tile(name, colour):
+    """The wall or floor sprite in a theme's colour."""
+    palettes = {"wall": {"m": -0.45, "b": 0, "h": 0.28}, "floor": {".": 0, "d": -0.08, "l": 0.18}}
+    return cached((name, tuple(colour)), lambda: sprite(
+        SPRITES[name], {char: shade(colour, amount) for char, amount in palettes[name].items()}))
+
+
+def open_sides(cells, c):
+    """Which sides of a tile (left, right, top, bottom) are at the edge of its patch."""
+    return tuple((c[0] + x, c[1] + y) not in cells for x, y in ((-1, 0), (1, 0), (0, -1), (0, 1)))
+
+
+def track_bars(mark):
+    """The two ends of each bar a tank's tracks leave, in game units."""
+    x, y, heading, side = mark
+    dx, dy = -math.sin(heading), math.cos(heading)
+    return [((x + dx * (s - 4), y + dy * (s - 4)), (x + dx * (s + 4), y + dy * (s + 4))) for s in (side, -side)]
+
+
+def track_colour(combat, mark):
+    """A darker shade of whatever it drove over."""
+    c = int(mark[0] // TILE), int(mark[1] // TILE)
+    under = terrain.KINDS["ice"]["colour"] if c in combat.terrain["ice"] else \
+        terrain.theme_at(combat.themes, c, combat.grid.w)["floor"]
+    return shade(under, -EFFECTS["tracks"]["darken"])
+
+
 def look_of(art, tank):
     if tank.decoy:
         return art["decoy"]
@@ -123,6 +158,56 @@ def zigzag(start, end):
     return points + [end]
 
 
+def boss_marks(tank):
+    """Shapes that show which boss a tank is, as (colour, x, y, radius) in game units, in drawing order."""
+    marks, r, top = [], tank.r, tank.y - 20 * tank.height
+
+    def mark(colour, angle, ahead, across, radius):
+        marks.append((colour, tank.x + math.cos(angle) * ahead - math.sin(angle) * across,
+                      top + math.sin(angle) * ahead + math.cos(angle) * across, radius))
+
+    if tank.kind == "minelayer":         # a mine ready to drop at the back
+        for colour, radius in ((COLOURS["o"], 9), ((255, 205, 60), 7), ((235, 50, 50), 3)):
+            mark(colour, tank.heading, -r * 0.9, 0, radius)
+    elif tank.kind == "mortar":          # a short, wide barrel
+        for ahead in (0.35, 0.65, 0.95):
+            mark(COLOURS["o"], tank.aim, r * ahead, 0, 10)
+        mark((150, 156, 172), tank.aim, r * 0.8, 0, 7.5)
+        mark(COLOURS["o"], tank.aim, r, 0, 4.5)
+    elif tank.kind == "ram":             # a steel plate, which flashes before it charges
+        hot = tank.charge and int(tank.charge[1] * 12) % 2 == 0
+        for radius, colour in ((6, COLOURS["o"]), (4, (255, 90, 60) if hot else (214, 222, 236))):
+            for across in range(-2, 3):
+                mark(colour, tank.heading, r * 1.15, across * r * 0.42, radius)
+    elif tank.kind == "mother_tank":     # one light for each tank inside
+        for i in range(min(tank.armour, 3) + 1):
+            across = (i - min(tank.armour, 3) / 2) * 11
+            mark(COLOURS["o"], tank.heading, -r * 0.62, across, 6)
+            mark((255, 130, 210), tank.heading, -r * 0.62, across, 4)
+    return marks
+
+
+def charge_path(combat, tank):
+    """Points along the way a Ram is about to charge, or none."""
+    if not tank.charge or tank.charge[1] <= 0:
+        return []
+    points, (x, y) = [], (tank.x, tank.y)
+    dx, dy = math.cos(tank.charge[0]) * 14, math.sin(tank.charge[0]) * 14
+    while combat.grid.box_free(x + dx, y + dy, tank.half) and len(points) < 80:
+        x, y = x + dx, y + dy
+        points.append((x, y))
+    return points
+
+
+SHELL_COLOUR = (255, 70, 60)
+
+
+def shell_at(shell):
+    """Where a shell in the air is drawn: up from its owner and down on its target."""
+    part, (x, y) = shell.part, shell.start
+    return x + (shell.x - x) * part, y + (shell.y - y) * part - math.sin(math.pi * part) * 130
+
+
 class PixelStyle:
     """Everything that makes the retro pixel look. toy.py has the same methods."""
     name = "Retro pixel"
@@ -131,6 +216,7 @@ class PixelStyle:
     def __init__(self, art):
         self.art, self.ui = art, art["ui"]
         self.world = None
+        self.ground = Ground(self.paint_ground, self.paint_track, 18 / 16)
         self.resize(1)
 
     def resize(self, scale):
@@ -189,7 +275,9 @@ class PixelStyle:
         shown = crisp(self.world, (ww * zoom, wh * zoom))
         w, h = shown.get_width() / canvas.scale, shown.get_height() / canvas.scale
         x, y = ax + (aw - w) / 2, ay + (ah - h) / 2
-        canvas.fill(self.ui["border"], (x - 4, y - 4, w + 8, h + 8))
+        for i, theme in enumerate(combat.themes):        # one side each when there are two
+            part = (w + 8) / len(combat.themes)
+            canvas.fill(theme["border"], (x - 4 + i * part, y - 4, part, h + 8))
         canvas.blit(shown, x, y)
         return zoom / canvas.scale / self.U, x, y
 
@@ -216,18 +304,61 @@ class PixelStyle:
             a = tank.stun * 6 + i * math.tau / 3
             surf.fill((255, 240, 120), (round(x + math.cos(a) * 6) - 1, round(y - 6 + math.sin(a) * 2) - 1, 2, 2))
 
+    def draw_barrel(self, w, x, y):
+        look = terrain.KINDS["barrels"]
+        w.fill(COLOURS["o"], (x + 2, y + 1, 12, 14))
+        w.fill(look["colour"], (x + 3, y + 2, 10, 12))
+        w.fill(shade(look["colour"], 0.4), (x + 4, y + 2, 2, 12))
+        w.fill(look["edge"], (x + 3, y + 6, 10, 4))
+        for i in range(3):               # hazard stripes
+            w.fill(COLOURS["o"], (x + 4 + i * 3, y + 6, 1, 2))
+            w.fill(COLOURS["o"], (x + 5 + i * 3, y + 8, 1, 2))
+
+    def paint_ground(self, surf, combat, cells, walls):
+        def dots(pattern, x, y, colour):
+            for px, py in pattern:
+                surf.fill(colour, (x * 16 + px, y * 16 + py, 1, 1))
+
+        for x, y in cells:
+            theme = terrain.theme_at(combat.themes, (x, y), combat.grid.w)
+            surf.blit(themed_tile("floor", theme["floor"]), (x * 16, y * 16))
+            dots(terrain.decal_at(theme, (x, y)), x, y, theme["decal_colour"])
+            for kind in ("ice", "water"):
+                tiles, look = combat.terrain[kind], terrain.KINDS[kind]
+                if (x, y) in tiles:
+                    left, right, top, bottom = open_sides(tiles, (x, y))
+                    surf.fill(look["edge"], (x * 16, y * 16, 16, 16))
+                    surf.fill(look["colour"], (x * 16 + left, y * 16 + top, 16 - left - right, 16 - top - bottom))
+                    if kind == "ice":
+                        dots([(4 + i, 9 - i) for i in range(5)] + [(9 + i, 12 - i) for i in range(4)], x, y,
+                             shade(look["edge"], 0.45))
+                    else:
+                        dots([(2, 5), (3, 4), (4, 4), (5, 5), (6, 5), (9, 11), (10, 10), (11, 10), (12, 11), (13, 11)],
+                             x, y, shade(look["colour"], 0.4))
+            if (x, y) in combat.terrain["launchers"]:
+                look = terrain.KINDS["launchers"]
+                for inset, colour in ((1, COLOURS["o"]), (2, look["edge"]), (4, look["colour"]), (6, look["edge"])):
+                    surf.fill(colour, (x * 16 + inset, y * 16 + inset, 16 - inset * 2, 16 - inset * 2))
+        near = walls.intersection(cells)
+        for x, y in near:
+            surf.fill(COLOURS["o"], (x * 16 + 2, y * 16 + 2, 16, 16))      # drop shadow
+        for x, y in near:
+            theme = terrain.theme_at(combat.themes, (x, y), combat.grid.w)
+            surf.blit(themed_tile("wall", theme["wall"]), (x * 16, y * 16))
+
+    def paint_track(self, surf, combat, mark):
+        colour = track_colour(combat, mark)
+        for a, b in track_bars(mark):
+            pygame.draw.line(surf, colour, [round(v / self.U) for v in a], [round(v / self.U) for v in b])
+
     def draw_world(self, w, combat, effects, laser):
         grid, U = combat.grid, self.U
-        for x in range(grid.w):
-            for y in range(grid.h):
-                w.blit(tile("floor"), (x * 16, y * 16))
-        for x, y in grid.walls:
-            w.fill(COLOURS["o"], (x * 16 + 2, y * 16 + 2, 16, 16))      # drop shadow
-        for x, y in grid.walls:
-            w.blit(tile("wall"), (x * 16, y * 16))
+        w.blit(self.ground.get(w.get_size(), 16, combat, effects.tracks), (0, 0))
         pushed = {s.cell for s in combat.slides}
         for (x, y), city in grid.temp.items():
-            if (x, y) not in pushed:
+            if (x, y) in combat.barrels:
+                self.draw_barrel(w, x * 16, y * 16)
+            elif (x, y) not in pushed:
                 w.blit(tile("steel" if city else "crate"), (x * 16, y * 16))
         for (x, y), team in combat.pads.items():
             if (x, y) in grid.walls:
@@ -257,7 +388,22 @@ class PixelStyle:
             pygame.draw.circle(w, (62, 52, 60), (round(x / U), round(y / U)), 5 if left > 0.6 else 3)
         for x, y in combat.scraps:
             place(tile("scrap"), x, y)
+        for tank in combat.tanks:
+            for x, y in charge_path(combat, tank):
+                block_at(SHELL_COLOUR, x, y, 2)
+        for shell in combat.shells:      # closing in on where it will land
+            pixel_ring(w, SHELL_COLOUR, shell.x / U, shell.y / U, shell.radius / U, gap=1)
+            pixel_ring(w, SHELL_COLOUR, shell.x / U, shell.y / U, shell.radius / U * (1 - shell.part), gap=2)
         for bomb in combat.bombs:
+            if bomb.barrel:              # about to go off, after another one did
+                block_at((255, 240, 120), bomb.x, bomb.y, 14)
+                continue
+            if bomb.arming is not None:  # a mine: flat, with a light that comes on when it is ready
+                lit = bomb.arming <= 0 and int(combat.time * (12 if bomb.timer < math.inf else 2)) % 2
+                block_at(COLOURS["o"], bomb.x, bomb.y, 8)
+                block_at((255, 205, 60), bomb.x, bomb.y, 6)
+                block_at((255, 50, 50) if lit else (120, 40, 40), bomb.x, bomb.y, 2)
+                continue
             size = max(7, round(bomb.r * 2 / U) + 3)
             place(pygame.transform.scale(tile("bomb"), (size, size)), bomb.x, bomb.y)
             if bomb.timer <= CFG["bomb_flash"] and int(bomb.timer * 8) % 2 == 0:
@@ -268,7 +414,8 @@ class PixelStyle:
             x, y = s.place
             kind = "wall" if s.kind == "wall" else "steel" if s.kind else "crate"
             w.fill(COLOURS["o"], (round(x * 16) + 2, round(y * 16) + 2, 16, 16))
-            w.blit(tile(kind), (round(x * 16), round(y * 16)))
+            wall = terrain.theme_at(combat.themes, s.cell, grid.w)["wall"]
+            w.blit(themed_tile("wall", wall) if kind == "wall" else tile(kind), (round(x * 16), round(y * 16)))
         for tank in sorted(combat.tanks, key=lambda t: t.flight is not None):    # jumping tanks on top
             if tank.hook:
                 gap = math.dist(tank.hook, (tank.x, tank.y))
@@ -286,6 +433,8 @@ class PixelStyle:
                         block_at(colour, tank.x - math.cos(tank.heading) * back - math.sin(tank.heading) * side,
                                  tank.y - math.sin(tank.heading) * back + math.cos(tank.heading) * side, 2)
             self.draw_tank(w, tank)
+            for colour, x, y, r in boss_marks(tank):
+                block_at(colour, x, y, max(1, round(r * 2 / U)))
             if tank is combat.marked and combat.time > 0:
                 pixel_ring(w, self.ui["gold"], tank.x / U, tank.y / U, tank.size / U * 0.5 + 6, gap=1)
         for b in combat.bullets:
@@ -293,11 +442,17 @@ class PixelStyle:
             block_at(ELEMENT_COLOURS[b.element], b.x, b.y, size + (4 if b.element else 2))
             block_at(CFG["bullet_colour"], b.x, b.y, size)
             block_at((244, 244, 244), b.x - 2, b.y - 2, 1)
+        for shell in combat.shells:
+            x, y = shell_at(shell)
+            block_at(COLOURS["o"], x, y, 5)
+            block_at((150, 156, 172), x - 2, y - 2, 2)
         for start, end, _, _ in combat.zaps:
             pygame.draw.lines(w, ELEMENT_COLOURS["lightning"], False, [(x / U, y / U) for x, y in zigzag(start, end)])
         for x, y, radius, left in combat.waves:
             pixel_ring(w, (150, 230, 255), x / U, y / U, radius / U * (1 - left / 0.6), gap=1)
-        for x, y, radius, life in effects:
+        for x, y, _, _, size, colour, left, total in effects.debris:
+            block_at(colour, x, y, max(1, round(size * left / total * 2 / U)))
+        for x, y, radius, life in effects.blasts:
             spread = radius * (1 - life / 0.6)
             for i in range(14):
                 a = i * math.tau / 14

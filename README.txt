@@ -3,10 +3,11 @@ Tank Roguelike
 Setup:  pip install -r requirements.txt   (pygame-ce also works)
 Run:    python main.py
 
-Screen:     F11 or Alt+Enter switches fullscreen. Set "fullscreen": true in settings/settings.json
-            to start that way. Retro pixel is sharpest at 960x720, 1920x1080, 2560x1440 and 3840x2160.
-Music:      M turns it on or off. Set "music_volume" in settings/settings.json (0 for none).
-Menu:       start a new run, load or delete a saved one, or look at Past Saves (lost runs)
+Screen:     F11 or Alt+Enter switches fullscreen, and the game remembers it. Retro pixel is sharpest at 960x720, 1920x1080, 2560x1440 and 3840x2160.
+Music:      M turns it on or off. There are three tunes: menus, combat and bosses.
+Options:    volumes, music, screen shake and fullscreen, from the menu or while paused. They are kept in saves/options.json,
+            which then replaces "volume", "music_volume" and "fullscreen" in settings/settings.json.
+Menu:       play the tutorial, see the controls, start a new run, load or delete a saved one, or look at Past Saves (lost runs)
 Saving:     automatic at the start of each shop and whenever a level is won or a life is lost.
             Quitting at any other time goes back to the last of these. Files are in saves/.
 Flow:       map -> level preview -> shop -> combat -> rewards -> map
@@ -14,7 +15,7 @@ Flow:       map -> level preview -> shop -> combat -> rewards -> map
 Map:        click a level, drag to move, wheel to zoom. ? marks a level where two paths
             merge and only one of them has been beaten. Esc in the preview goes back.
 Combat:    WASD move, mouse aim, LMB bullet, RMB bomb/wall/big bullet/decoy/portal,
-            Space shield, Shift dash/jump/grapple/tunnel, Esc pause (then Q for the menu)
+            Space shield, Shift dash/jump/grapple/tunnel, Esc pause
 Testing:    on the map: B beats the level under the pointer (with its rewards)
             in preview: R new walls and enemies, T the same with stronger enemies
             G +10 gold on the map, in preview and in the shop. Set "debug_keys": false in settings/settings.json to turn off.
@@ -29,6 +30,26 @@ settings/
     tanks.json         colours and shapes
     upgrades.json      every upgrade: cost, category, requirements, enemy_weight, limits
         limits: the numbers it uses. {1} in a description shows the first, {2} the second
+    bosses.json        the four bosses: names, descriptions and limits (the numbers they use)
+        minelayer: seconds between mines, most mines, seconds to arm, trigger distance in tiles, seconds to explode
+        mortar: shells, seconds between volleys, seconds in the air, blast in tiles, spread in tiles
+        ram: seconds stunned, seconds of warning, speed (times normal), seconds between charges
+        mother_tank: tanks released at the end, their size (times normal)
+        boss_extra_hits in settings.json: hits a boss takes on top of the usual one
+    terrain.json       what each path adds to its levels, and its colours (S speed, D defence, A attack, U utility)
+        share: how much of the open floor it covers, plus share_per_position for each Position, up to most_share
+        merged_share: how much of that is used when a level has two paths
+        patch: smallest and largest patch, in tiles     gap: empty tiles between patches
+        clear: tiles kept free around where tanks start
+        limits: ice - % faster, grip (lower is more slippery)     barrels - blast in tiles, delay between barrels
+                launchers (jump pads) - distance in tiles, seconds in the air
+        colour, edge: the feature itself
+        theme: floor, wall and border colours, tint (how much the background changes, 0 to 1),
+               and decal, a small floor pattern drawn with x, with its colour and chance per tile
+    effects.json       screen shake, pauses, debris and track marks. 0 turns any of them off
+        shake: strength for each event, the most allowed, and how long the strongest takes to settle
+        pause: seconds the game holds still     debris: pieces for each event, their speed, size and life
+        tracks: distance between marks, how dark they are, and the most kept per fight (0 for none)
     achievements.json  names and descriptions
     font.json, sprites.json  pixel font and artwork
 
@@ -37,4 +58,8 @@ python/
     levelmap.py  the branching level map    saves.py  save files and Past Saves
     gfx.py       retro pixel look       toy.py       toy box look (chosen at the start of each run)
     canvas.py    fits the screens to the window's size
-    audio.py     sounds and music       __init__.py  where the settings and save folders are
+    terrain.py   places ice, water, barrels and jump pads
+    effects.py   shake, debris and tracks   ground.py    draws the floor and keeps it
+    bosses.py    the bosses' special moves  tutorial.py  the tutorial's levels and text
+    audio.py     sounds and music       options.py   the Options screen's settings
+    __init__.py  where the settings and save folders are

@@ -4,7 +4,7 @@ import math
 import random
 from collections import deque
 
-from . import SETTINGS
+from . import SETTINGS, bosses, terrain
 from .upgrades import ELEMENTS, limit, roll_enemy_upgrades
 
 CFG = json.loads((SETTINGS / "settings.json").read_text())
@@ -56,17 +56,18 @@ class Grid:
     def __init__(self, w, h):
         self.w, self.h, self.walls = w, h, set()
         self.temp = {}                 # cell -> True if only bombs can destroy it
+        self.water = set()             # stops tanks but not bullets
 
     def copy(self):
         g = Grid(self.w, self.h)
-        g.walls = set(self.walls)
+        g.walls, g.water = set(self.walls), set(self.water)
         return g
 
     def inside(self, c):
         return 0 <= c[0] < self.w and 0 <= c[1] < self.h
 
     def is_open(self, c):
-        return self.inside(c) and c not in self.walls and c not in self.temp
+        return self.inside(c) and c not in self.walls and c not in self.temp and c not in self.water
 
     def neighbours(self, c):
         return [n for n in ((c[0] + dx, c[1] + dy) for dx, dy in DIRS) if self.is_open(n)]
@@ -101,7 +102,7 @@ class Grid:
     def pieces(self):
         """How many separate areas the level is split into, not counting walls that bullets can break."""
         left = {(x, y) for x in range(self.w) for y in range(self.h)
-                if (x, y) not in self.walls and not self.temp.get((x, y))}
+                if (x, y) not in self.walls and (x, y) not in self.water and not self.temp.get((x, y))}
         count = 0
         while left:
             count += 1
@@ -116,14 +117,14 @@ class Grid:
 
     def solid_at(self, x, y, ghost=False):
         c = cell_of(x, y)
-        return not self.inside(c) if ghost else not self.is_open(c)
+        return not self.inside(c) or not ghost and (c in self.walls or c in self.temp)
 
     def box_free(self, x, y, half):
         if x - half < 0 or y - half < 0 or x + half > self.w * TILE or y + half > self.h * TILE:
             return False
         for cx in range(int((x - half) // TILE), int((x + half - 1e-6) // TILE) + 1):
             for cy in range(int((y - half) // TILE), int((y + half - 1e-6) // TILE) + 1):
-                if (cx, cy) in self.walls or (cx, cy) in self.temp:
+                if (cx, cy) in self.walls or (cx, cy) in self.temp or (cx, cy) in self.water:
                     return False
         return True
 
@@ -293,6 +294,10 @@ class Tank:
         self.throw = CFG["bomb_place_distance"] * percent("long_throw")
         self.rmb = self.shift = None
         self.maker = None               # the tank that placed it, for a decoy
+        self.kind = None                # which boss it is, from bosses.json
+        self.special = 0.0              # seconds until a boss's next move
+        self.charge = None              # for the Ram: [direction, seconds of warning left]
+        self.asleep = False             # stands still and never shoots, for the tutorial
         self.decoy = False              # a fake tank, which only stands there
         self.extra = False              # created by an upgrade, so it has its own colour
         self.armour = total("tank_armor") if armour is None else armour
@@ -308,7 +313,9 @@ class Tank:
         self.dash_ready = bool(n("dash", 0))
         self.dash_time = self.momentum_time = 0.0
         self.jumps_left = 1 + total("extra_springs") if n("jump", 0) else 0
-        self.flight = None              # while jumping: (start, landing point, seconds in the air)
+        self.flight = None              # while jumping: (start, landing point, seconds so far, seconds in all)
+        self.launch_at = 0.0            # when it can next use a jump pad
+        self.slide = (0.0, 0.0)         # the player's own momentum on ice, where 1 is full speed
         self.grapple_ready = bool(n("grapple", 0))
         self.hook = None                # the point a grapple is pulling towards
         self.edge_push = 0.0            # how long it has pushed against the level's edge
@@ -344,7 +351,7 @@ class Tank:
     @property
     def height(self):
         """0 on the ground, 1 at the top of a jump."""
-        return math.sin(math.pi * min(1, self.flight[2] / limit("jump", 2))) if self.flight else 0.0
+        return math.sin(math.pi * min(1, self.flight[2] / self.flight[3])) if self.flight else 0.0
 
 
 class Bullet:
@@ -382,6 +389,8 @@ class Bomb:
     def __init__(self, owner, x, y):
         self.owner, self.x, self.y = owner, x, y
         self.timer, self.blast, self.r = owner.fuse, owner.blast, owner.bomb_size
+        self.arming = None             # for a mine: seconds until it is ready
+        self.barrel = False            # an explosive barrel going off
 
 
 class Slide:
@@ -404,6 +413,11 @@ class Combat:
     def __init__(self, level, run, seed=None):
         self.level, self.run = level, run
         self.grid = level.grid.copy()
+        self.terrain = terrain.lay(level)        # kind -> tiles
+        self.themes = terrain.themes(level.categories)
+        self.grid.water = self.terrain["water"]
+        self.barrels = set(self.terrain["barrels"])
+        self.grid.temp.update(dict.fromkeys(self.barrels, False))     # they stop things as a temporary wall does
         self.rng = random.Random(seed)
         self.bullets, self.bombs, self.events, self.scraps = [], [], [], []
         self.oil = []                  # [x, y, team that left it, seconds left]
@@ -411,6 +425,7 @@ class Combat:
         self.zaps = []                 # lightning to draw: [start, end, unused, seconds left]
         self.waves = []                # rings to draw: [x, y, radius, seconds left]
         self.slides = []               # walls being pushed
+        self.shells = []               # from a Mortar, on their way down
         self.portals = []              # every portal in order; each pair is linked
         self.links = {}                # portal -> the one it leads to
         self.pads = {}                 # wall tile -> team whose bullets bounce off it for free
@@ -428,6 +443,8 @@ class Combat:
         self.enemies, self.originals = [], []
         for cell, shape, boss, ups in level.enemies:
             t = Tank(*centre(cell), ups, shape=shape, boss=boss)
+            if boss:
+                bosses.prepare(t, level, self.rng)
             self.setup_ai(t, self.rng.choice(("direct", "lead", "middle")),
                           self.rng.choice(("chase", "random", "patrol")))
             alt = [n for n, k in (("wall", "temporary_wall"), ("big", "big_bullet")) if ups.get(k)]
@@ -554,7 +571,7 @@ class Combat:
     def drop_bomb(self, tank):
         if not tank.alive or tank.helpless:
             return False
-        placed = [b for b in self.bombs if b.owner is tank]
+        placed = [b for b in self.bombs if b.owner is tank and b.arming is None and not b.barrel]
         if len(placed) >= tank.max_bombs:
             if tank.ups.get("remote_detonator"):
                 placed[0].timer = 0
@@ -727,7 +744,7 @@ class Combat:
             self.shove(tank, c, way)
 
     def can_push(self, c, way):
-        return (self.grid.inside(c) and not self.grid.is_open(c) and all(s.cell != c for s in self.slides)
+        return ((c in self.grid.walls or c in self.grid.temp) and c not in self.barrels and all(s.cell != c for s in self.slides)
                 and self.can_slide_to((c[0] + way[0], c[1] + way[1])))
 
     def can_slide_to(self, c):
@@ -788,7 +805,7 @@ class Combat:
         if self.grid.pieces() > before:
             self.grid.walls.discard(s.cell)
             self.grid.temp.pop(s.cell, None)
-            self.events.append(("death", *centre(s.cell)))        # it crumbles
+            self.events.append(("crumble", *centre(s.cell)))
             return
         if s.pad is not None:
             self.pads[s.cell] = s.pad
@@ -821,6 +838,7 @@ class Combat:
         for c in near:
             self.grid.walls.discard(c)
             self.grid.temp.pop(c, None)
+            self.events.append(("crumble", *centre(c)))
         self.waves.append([tank.x, tank.y, reach, 0.3])
         self.events.append(("slam", tank.x, tank.y))
 
@@ -920,11 +938,11 @@ class Combat:
         return self.grid.box_free(x, y, tank.half) and all(
             o is tank or o.under > 0 or math.hypot(x - ox, y - oy) >= tank.half + o.half for o, ox, oy in self.footprints())
 
-    def landing(self, tank, dx, dy):
+    def landing(self, tank, dx, dy, tiles=None):
         """Where a jump that way comes down: the full distance, or the nearest place short of it."""
         length = math.hypot(dx, dy)
         for part in range(8, 1, -1):
-            reach = limit("jump") * TILE * part / 8
+            reach = (tiles or limit("jump")) * TILE * part / 8
             x, y = tank.x + dx / length * reach, tank.y + dy / length * reach
             for spot in ((x, y), centre(cell_of(x, y))):        # lined up with the tile if that helps
                 if math.dist(spot, (tank.x, tank.y)) >= TILE / 2 and self.has_room(tank, *spot):
@@ -938,19 +956,33 @@ class Combat:
         if not spot:
             return False
         tank.jumps_left -= 1
-        tank.flight = ((tank.x, tank.y), spot, 0.0)
+        self.take_off(tank, spot, limit("jump", 2))
+        return True
+
+    def take_off(self, tank, spot, seconds):
+        tank.flight = ((tank.x, tank.y), spot, 0.0, seconds)
         tank.heading = math.atan2(spot[1] - tank.y, spot[0] - tank.x)
         tank.path, tank.moving = [], False
         self.events.append(("jump", tank.x, tank.y))
-        return True
+
+    def use_launcher(self, tank):
+        """A jump pad throws a tank the way it is driving, if there is anywhere to land."""
+        cell = cell_of(tank.x, tank.y)
+        if cell not in self.terrain["launchers"] or self.time < tank.launch_at or \
+                dist_to(tank, centre(cell)) > TILE * 0.35:
+            return
+        spot = self.landing(tank, tank.vx, tank.vy, terrain.limit("launchers"))
+        if spot and dist_to(tank, spot) >= TILE:
+            tank.launch_at = self.time + terrain.limit("launchers", 2) + 0.3
+            self.take_off(tank, spot, terrain.limit("launchers", 2))
 
     def fly(self, tank, dt):
-        (ax, ay), (bx, by), seconds = tank.flight
+        (ax, ay), (bx, by), seconds, total = tank.flight
         seconds += dt
-        part = min(1, seconds / limit("jump", 2))
+        part = min(1, seconds / total)
         tank.x, tank.y = ax + (bx - ax) * part, ay + (by - ay) * part
-        tank.vx, tank.vy = (bx - ax) / limit("jump", 2), (by - ay) / limit("jump", 2)
-        tank.flight = (tank.flight[0], tank.flight[1], seconds)
+        tank.vx, tank.vy = (bx - ax) / total, (by - ay) / total
+        tank.flight = (*tank.flight[:2], seconds, total)
         if part >= 1:
             tank.flight, tank.vx, tank.vy, tank.oil_at = None, 0.0, 0.0, (tank.x, tank.y)
             if tank.ups.get("heavy_landing"):
@@ -1027,6 +1059,8 @@ class Combat:
             if tank.ups.get("reactive_armor"):
                 self.wave(tank, limit("reactive_armor", 2) * TILE)
                 tank.protect = limit("reactive_armor")
+            if tank.kind:
+                bosses.hit(self, tank)
             return
         if attacker is tank and not bomb and tank.ups.get("friendly_fire_defence"):
             return
@@ -1054,6 +1088,8 @@ class Combat:
             if friend is tank:           # lost for good
                 self.run.friendlies.remove(record)
                 self.run.keep_only("friendly", len(self.run.friendlies))
+        if tank.kind:
+            bosses.fallen(self, tank)
         if tank.ups.get("splitting"):
             for _ in range(limit("splitting")):
                 self.spawn(tank, {})
@@ -1117,8 +1153,8 @@ class Combat:
             tank.oil_at = (tank.x, tank.y)
             self.oil.append([tank.x, tank.y, tank.team, limit("oil_trail")])
 
-    def move(self, tank, dx, dy, dt, max_step=None, speed=None):
-        """Drive one step. `speed` replaces the tank's own speed, for the grapple."""
+    def move(self, tank, dx, dy, dt, max_step=None, speed=None, pace=1):
+        """Drive one step. `speed` replaces the tank's own speed, for the grapple. `pace` is a share of it."""
         length = math.hypot(dx, dy)
         tank.vx = tank.vy = 0.0
         tank.moving = False
@@ -1134,7 +1170,9 @@ class Combat:
             return
         driving = speed is None
         if driving:
-            speed = tank.speed * tank.boost
+            speed = tank.speed * tank.boost * pace
+            if cell_of(tank.x, tank.y) in self.terrain["ice"]:
+                speed *= 1 + terrain.limit("ice") / 100
             if tank.slip_time > 0:
                 speed *= 1 + limit("slipstream") / 100
             if tank.dash_time > 0:
@@ -1175,6 +1213,8 @@ class Combat:
             self.wrap(tank, *edge)
         if driving and tank.pushes_left:
             self.push(tank, dx, dy, dt)
+        if driving and tank.moving and self.terrain["launchers"]:
+            self.use_launcher(tank)
 
     def watch_turns(self, tank, dt):
         """Drift: a sharp turn, even one made in two halves, speeds up the next bullet."""
@@ -1321,7 +1361,12 @@ class Combat:
                     return cell_of(x, y)
             return None
 
-        weak = [c for c, city in self.grid.temp.items() if not city]
+        blast = terrain.limit("barrels") * TILE
+        weak = [c for c, city in self.grid.temp.items() if not city and c not in self.barrels]
+        for c in self.barrels:           # only one that would hit its target and none of its own side
+            if dist_to(target, centre(c)) <= blast and all(
+                    dist_to(t, centre(c)) > blast + TILE / 2 for t in self.tanks if t.team == tank.team):
+                weak.append(c)
         if not weak:
             return None
         hiding = first_hit((target.x, target.y))
@@ -1331,7 +1376,7 @@ class Combat:
         return next((c for c in weak if first_hit(centre(c)) == c), None)
 
     def flee_path(self, tank, here):
-        near = [b for b in self.bombs if dist(tank, b) < b.blast + tank.r + TILE * 0.5]
+        near = [b for b in self.bombs if b.timer < math.inf and dist(tank, b) < b.blast + tank.r + TILE * 0.5]
         if not near:
             return None
         return self.grid.search(here, lambda c: all(
@@ -1498,10 +1543,27 @@ class Combat:
             return
         if p.stun > 0:
             p.moving, p.vx, p.vy = False, 0.0, 0.0
+            p.slide = (0.0, 0.0)
         elif p.hook:
             self.pull(p, dt)
+        elif p.under <= 0 and cell_of(p.x, p.y) in self.terrain["ice"]:
+            self.skate(p, move, dt)
         else:
+            length = math.hypot(*move) or 1
+            p.slide = move[0] / length, move[1] / length
             self.move(p, move[0], move[1], dt)
+
+    def skate(self, p, move, dt):
+        """On ice the player's tank only gradually changes speed and direction."""
+        length = math.hypot(*move) or 1
+        grip = 1 - math.exp(-terrain.limit("ice", 2) * dt)
+        x, y = (was + (way / length - was) * grip for was, way in zip(p.slide, move))
+        if math.hypot(x, y) < 0.03 and not any(move):
+            x = y = 0.0
+        self.move(p, x, y, dt, pace=min(1, math.hypot(x, y)))
+        if not p.flight:                 # a wall stops it that way
+            x, y = x if abs(p.vx) > 1e-6 else x * 0.5, y if abs(p.vy) > 1e-6 else y * 0.5
+        p.slide = x, y
 
     def fade(self, dt):
         """Things that only last a moment."""
@@ -1553,8 +1615,10 @@ class Combat:
         for t in self.tanks:
             if t.stun:
                 t.moving, t.vx, t.vy = False, 0.0, 0.0
-            elif not (t.player or t.flight) and (not t.decoy or t.maker.ups.get("wandering_decoy")
-                                                 or t.maker.ups.get("armed_decoy")):
+            elif t.kind and not t.flight and bosses.act(self, t, dt):
+                pass                     # charging, for example
+            elif not (t.player or t.flight or t.asleep) and (
+                    not t.decoy or t.maker.ups.get("wandering_decoy") or t.maker.ups.get("armed_decoy")):
                 self.think(t, dt)
             if t.ups.get("drift"):
                 self.watch_turns(t, dt)
@@ -1563,7 +1627,9 @@ class Combat:
         if self.links:
             self.use_portals()
         self.watch_misses()
+        bosses.watch_mines(self, dt)
         self.update_bombs(dt)
+        bosses.update_shells(self, dt)
         self.collect_scraps()
 
     def collect_scraps(self):
@@ -1578,8 +1644,18 @@ class Combat:
 
     def hit_wall(self, bullet, cell):
         """A bullet touching a temporary wall destroys it, unless it is a City Builder wall."""
-        if self.grid.temp.get(cell) is False:
+        if cell in self.barrels:
+            self.set_off(cell, bullet.owner)
+        elif self.grid.temp.get(cell) is False:
             del self.grid.temp[cell]
+
+    def set_off(self, cell, owner, delay=0.0):
+        """Explode a barrel. Whoever caused it gets the credit, or the blame."""
+        self.barrels.discard(cell)
+        self.grid.temp.pop(cell, None)
+        barrel = Bomb(owner, *centre(cell))
+        barrel.barrel, barrel.timer, barrel.blast = True, delay, terrain.limit("barrels") * TILE
+        self.bombs.append(barrel)
 
     def advance(self, b, dt):
         hit = sprung = False
@@ -1592,7 +1668,7 @@ class Combat:
                     b.smash -= 1
                     self.grid.walls.discard(cell)
                     self.grid.temp.pop(cell, None)
-                    self.events.append(("death", *centre(cell)))
+                    self.events.append(("crumble", *centre(cell)))
                     b.x, b.y = nx, ny
                     continue
                 temp = self.grid.temp.get(cell_of(nx, ny))
@@ -1745,6 +1821,8 @@ class Combat:
                 self.damage(other, owner)
 
     def update_bombs(self, dt):
+        for c in [c for c in self.barrels if c not in self.grid.temp]:       # broken some other way
+            self.set_off(c, self.player)
         for bomb in self.bombs:
             bomb.timer -= dt
         for bomb in [b for b in self.bombs if b.timer <= 0]:
@@ -1753,7 +1831,7 @@ class Combat:
 
     def explode(self, bomb):
         owner = bomb.owner
-        self.events.append(("blast", bomb.x, bomb.y))
+        self.events.append(("barrel" if bomb.barrel else "blast", bomb.x, bomb.y))
         for t in self.tanks:
             near = math.hypot(t.x - bomb.x, t.y - bomb.y) <= bomb.blast + t.r * 0.5
             if not near or t.away or not self.grid.line_clear((bomb.x, bomb.y), (t.x, t.y)):
@@ -1777,6 +1855,8 @@ class Combat:
             return math.hypot(bomb.x - max(left, min(bomb.x, left + TILE)),
                               bomb.y - max(top, min(bomb.y, top + TILE))) <= bomb.blast
 
+        for c in [c for c in self.barrels if reached(c)]:
+            self.set_off(c, owner, terrain.limit("barrels", 2))
         everything = owner.ups.get("city_destruction")
         pushed = {s.cell for s in self.slides if s.kind == "wall"}
         for c, city in list(self.grid.temp.items()):

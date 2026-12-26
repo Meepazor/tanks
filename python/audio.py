@@ -7,41 +7,69 @@ from array import array
 
 import pygame
 
-from .core import CFG
+RATE = 11025                             # samples per second, plenty for these soft notes
 
-# The tune: 8 bars of 8 steps. Notes are MIDI numbers (60 is middle C, 0 is silence).
-STEP_SECONDS = 0.14
-MELODY = (
-    (69, 0, 72, 0, 76, 0, 74, 72), (69, 0, 65, 0, 69, 0, 0, 0),
-    (67, 0, 72, 0, 76, 0, 74, 72), (74, 0, 71, 0, 67, 0, 0, 0),
-    (69, 0, 72, 0, 76, 0, 79, 76), (77, 0, 76, 74, 72, 0, 0, 0),
-    (74, 0, 72, 0, 71, 0, 68, 0), (69, 0, 0, 76, 69, 0, 0, 0))
-CHORDS = ((45, 60, 64), (41, 57, 60), (48, 64, 67), (43, 59, 62),       # bass note, then two notes above
-          (45, 60, 64), (41, 57, 60), (40, 56, 59), (45, 60, 64))
+# Each bar is 8 steps. Notes are MIDI numbers (60 is middle C, 0 is silence).
+# A chord is a bass note, then two notes above. "bass" is (step, notes above the bass note).
+TUNES = {
+    "calm": {                             # the menus, map and shop
+        "step": 0.19, "bass": ((0, 0), (4, 7)), "plucks": (2, 3, 6),
+        "melody": (
+            (76, 0, 0, 0, 79, 0, 0, 0), (76, 0, 72, 0, 69, 0, 0, 0), (72, 0, 0, 0, 77, 0, 76, 0), (74, 0, 0, 0, 0, 0, 0, 0),
+            (76, 0, 0, 0, 79, 0, 81, 0), (79, 0, 76, 0, 72, 0, 0, 0), (69, 0, 72, 0, 77, 0, 76, 0), (74, 0, 0, 71, 0, 0, 0, 0),
+            (77, 0, 0, 0, 74, 0, 0, 0), (76, 0, 0, 72, 69, 0, 0, 0), (72, 0, 69, 0, 65, 0, 69, 0), (71, 0, 0, 0, 74, 0, 0, 0),
+            (76, 0, 71, 0, 67, 0, 0, 0), (72, 0, 0, 0, 76, 0, 0, 0), (77, 0, 76, 0, 74, 0, 72, 0), (74, 0, 0, 0, 0, 0, 0, 0)),
+        "chords": (
+            (48, 64, 67), (45, 60, 64), (41, 57, 60), (43, 59, 62), (48, 64, 67), (45, 60, 64), (41, 57, 60), (43, 59, 62),
+            (50, 57, 65), (45, 60, 64), (41, 57, 60), (43, 59, 62), (40, 59, 64), (45, 60, 64), (41, 57, 60), (43, 59, 62))},
+    "fight": {
+        "step": 0.14, "bass": ((0, 0), (3, 0), (4, 7)), "plucks": (2, 6),
+        "melody": (
+            (69, 0, 72, 0, 76, 0, 74, 72), (69, 0, 65, 0, 69, 0, 0, 0), (67, 0, 72, 0, 76, 0, 74, 72), (74, 0, 71, 0, 67, 0, 0, 0),
+            (69, 0, 72, 0, 76, 0, 79, 76), (77, 0, 76, 74, 72, 0, 0, 0), (74, 0, 72, 0, 71, 0, 68, 0), (69, 0, 0, 76, 69, 0, 0, 0),
+            (77, 0, 77, 76, 72, 0, 69, 0), (74, 0, 74, 72, 71, 0, 67, 0), (76, 0, 76, 74, 72, 0, 69, 0), (72, 71, 69, 0, 64, 0, 0, 0),
+            (65, 0, 69, 0, 72, 0, 77, 0), (74, 0, 71, 0, 74, 0, 79, 0), (80, 0, 76, 0, 74, 0, 71, 0), (76, 0, 74, 0, 71, 0, 68, 0)),
+        "chords": (
+            (45, 60, 64), (41, 57, 60), (48, 64, 67), (43, 59, 62), (45, 60, 64), (41, 57, 60), (40, 56, 59), (45, 60, 64),
+            (41, 57, 60), (43, 59, 62), (45, 60, 64), (45, 60, 64), (41, 57, 60), (43, 59, 62), (40, 56, 59), (40, 56, 59))},
+    "boss": {
+        "step": 0.115, "bass": ((0, 0), (2, 0), (3, 0), (4, 0), (6, 7), (7, 3)), "plucks": (2, 5),
+        "melody": (
+            (69, 0, 0, 69, 72, 0, 71, 0), (69, 0, 0, 0, 64, 0, 0, 0), (69, 0, 0, 69, 72, 0, 74, 0), (76, 0, 0, 0, 75, 0, 76, 0),
+            (77, 0, 0, 76, 74, 0, 72, 0), (74, 0, 0, 72, 69, 0, 0, 0), (71, 0, 0, 72, 71, 0, 68, 0), (64, 0, 68, 0, 71, 0, 76, 0),
+            (81, 0, 0, 81, 79, 0, 76, 0), (77, 0, 76, 0, 72, 0, 0, 0), (79, 0, 0, 79, 77, 0, 74, 0), (76, 0, 74, 0, 71, 0, 0, 0),
+            (77, 0, 74, 0, 69, 0, 74, 0), (76, 0, 72, 0, 69, 0, 72, 0), (71, 0, 74, 0, 77, 0, 74, 0), (76, 0, 0, 80, 76, 0, 71, 0)),
+        "chords": (
+            (45, 60, 64), (45, 60, 64), (45, 60, 64), (45, 60, 64), (41, 57, 60), (50, 57, 65), (40, 56, 59), (40, 56, 59),
+            (45, 60, 64), (41, 57, 60), (43, 59, 62), (40, 56, 59), (50, 57, 65), (45, 60, 64), (40, 56, 62), (40, 56, 59))},
+}
 
 
-def make_music():
-    """The tune as a WAV file in memory. Notes ring past the end into the start, so it loops smoothly."""
-    rate = 22050
-    step = int(rate * STEP_SECONDS)
-    total = step * 8 * len(MELODY)
-    mix = [0.0] * total
+def make_music(name):
+    """A tune as a WAV file in memory. Notes ring past the end into the start, so it loops smoothly."""
+    tune = TUNES[name]
+    step = int(RATE * tune["step"])
+    total = step * 8 * len(tune["melody"])
+    mix, made = [0.0] * total, {}
 
     def note(at, midi, seconds, volume, overtone):
-        turn = 2 * math.pi * 440 * 2 ** ((midi - 69) / 12) / rate
-        length = int(rate * seconds)
-        for i in range(length):
-            fade = min(1, i / 120) * (1 - i / length) ** 2
-            mix[(at + i) % total] += (math.sin(turn * i) + overtone * math.sin(3 * turn * i)) * fade * volume
+        key = midi, seconds, volume, overtone
+        if key not in made:               # most notes are used many times
+            turn = 2 * math.pi * 440 * 2 ** ((midi - 69) / 12) / RATE
+            length = int(RATE * seconds)
+            made[key] = [(math.sin(turn * i) + overtone * math.sin(3 * turn * i)) * min(1, i / 60)
+                         * (1 - i / length) ** 2 * volume for i in range(length)]
+        for i, value in enumerate(made[key], at):
+            mix[i % total] += value
 
-    for bar, (tune, (bass, low, high)) in enumerate(zip(MELODY, CHORDS)):
+    for bar, (melody, (bass, low, high)) in enumerate(zip(tune["melody"], tune["chords"])):
         start = bar * 8 * step
-        for i, midi in enumerate(tune):
+        for i, midi in enumerate(melody):
             if midi:
-                note(start + i * step, midi, 0.42, 0.3, 0.2)
-        for i, midi in ((0, bass), (3, bass), (4, bass + 7)):
-            note(start + i * step, midi, 0.4, 0.4, 0.25)
-        for i in (2, 6):                 # off-beat plucks
+                note(start + i * step, midi, tune["step"] * 3, 0.3, 0.2)
+        for i, above in tune["bass"]:
+            note(start + i * step, bass + above, tune["step"] * 2.9, 0.4, 0.25)
+        for i in tune["plucks"]:
             note(start + i * step, low, 0.16, 0.14, 0.1)
             note(start + i * step, high, 0.16, 0.14, 0.1)
     loudest = max(map(abs, mix))
@@ -50,15 +78,16 @@ def make_music():
     with wave.open(file, "wb") as out:
         out.setnchannels(1)
         out.setsampwidth(2)
-        out.setframerate(rate)
+        out.setframerate(RATE)
         out.writeframes(data.tobytes())
     file.seek(0)
     return file
 
 
 class Audio:
-    def __init__(self):
-        self.sounds, self.music, self.music_on = {}, None, True
+    def __init__(self, options):
+        self.sounds, self.tunes, self.scene = {}, {}, None
+        self.music_on = options.music_on
         if not pygame.mixer.get_init():
             return
         rate, _, channels = pygame.mixer.get_init()
@@ -72,9 +101,7 @@ class Audio:
                 wave = low * noise + math.sin(2 * math.pi * tone * i / rate) * (1 - noise)
                 sample = int(max(-1, min(1, wave * fade * volume)) * 32000)
                 data.extend([sample] * channels)
-            sound = pygame.mixer.Sound(buffer=data.tobytes())
-            sound.set_volume(CFG["volume"])
-            return sound
+            return pygame.mixer.Sound(buffer=data.tobytes())
 
         self.sounds = {
             "shoot": make(0.12, 0.8, 180, 0.7),
@@ -88,19 +115,39 @@ class Audio:
             "zap": make(0.08, 0.6, 1400, 0.35),
             "rewind": make(0.35, 0.2, 520, 0.6),
             "slam": make(0.3, 0.6, 70, 0.9),
+            "barrel": make(0.65, 0.9, 48, 1.4),
+            "crumble": make(0.3, 0.9, 90, 0.8),
+            "shell": make(0.5, 0.85, 65, 1.1),
+            "launch": make(0.2, 0.5, 140, 0.8),
+            "warn": make(0.25, 0.05, 660, 0.5),
         }
-        if CFG["music_volume"] > 0:
-            pygame.mixer.set_num_channels(9)     # one for the music, and the usual 8 for sounds
-            pygame.mixer.set_reserved(1)
-            self.music = pygame.mixer.Sound(file=make_music())
-            self.music.set_volume(CFG["music_volume"])
-            pygame.mixer.Channel(0).play(self.music, loops=-1)
+        pygame.mixer.set_num_channels(9)         # one for the music, and the usual 8 for sounds
+        pygame.mixer.set_reserved(1)
+        self.tunes = {name: pygame.mixer.Sound(file=make_music(name)) for name in TUNES}
+        self.set_volumes(options.music, options.sound)
+
+    def set_volumes(self, music, sound):
+        for tune in self.tunes.values():
+            tune.set_volume(music)
+        for effect in self.sounds.values():
+            effect.set_volume(sound)
+
+    def set_scene(self, name):
+        """Play the tune for this part of the game, unless it is already playing."""
+        if name != self.scene:
+            self.scene = name
+            self.play_music()
+
+    def play_music(self):
+        if self.tunes and self.music_on and self.scene:
+            pygame.mixer.Channel(0).play(self.tunes[self.scene], loops=-1, fade_ms=400)
 
     def toggle_music(self):
         self.music_on = not self.music_on
-        if self.music:
-            channel = pygame.mixer.Channel(0)
-            channel.unpause() if self.music_on else channel.pause()
+        if self.music_on:
+            self.play_music()
+        elif self.tunes:
+            pygame.mixer.Channel(0).stop()
 
     def play(self, name):
         if name in self.sounds:
