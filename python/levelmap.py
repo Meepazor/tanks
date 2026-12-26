@@ -94,6 +94,10 @@ class LevelMap:
         """Create the level: its walls, enemies and their upgrades are fixed from now on."""
         node.level = Level(node.position, budget, node.categories, self.rng.random())
 
+    def new_walls(self, node):
+        """Scout: lay the level out again with the same enemies."""
+        node.level.new_walls(random.Random(self.rng.random()))
+
     def beat(self, node, budget):
         """Mark a level as beaten. Returns the nodes this reveals."""
         if node.beaten:

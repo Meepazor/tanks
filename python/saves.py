@@ -12,7 +12,9 @@ from .upgrades import BY_NAME, CATEGORIES, Offer, Run, limit
 FOLDER = GAME / "saves"    # runs in progress; lost runs go in saves/past
 VERSION = 1
 RUN_NUMBERS = {"gold": float, "total_gold": float, "lives": int, "enemy_gold": int, "levels_completed": int,
-               "hold_bought": int, "extra_lives_bought": int, "free_rerolls": int}
+               "hold_bought": int, "extra_lives_bought": int, "free_rerolls": int, "scouted": int,
+               "lost_armor": int, "lost_friendlies": int}
+NEWER_NUMBERS = ("scouted", "lost_armor", "lost_friendlies")     # missing from older saves, where they are 0
 DAMAGED = (ET.ParseError, LookupError, ValueError, TypeError, AttributeError, ArithmeticError, OSError)
 
 
@@ -169,7 +171,7 @@ def write_run(root, run):
 def read_run(e):
     run = Run(0)
     for k, kind in RUN_NUMBERS.items():
-        setattr(run, k, kind(e.get(k)))
+        setattr(run, k, kind(e.get(k, "0" if k in NEWER_NUMBERS else None)))
     run.rng = random.Random(int(e.get("seed")))
     run.holding = e.get("holding") == "1"
     run.owned = read_upgrades(e)

@@ -75,7 +75,7 @@ Category colours are rgb values as such:
 
 A re-roll mechanic will be one of the basic upgrades, although once a slot has been bought it will not be re-rolled (so if the player picks the second slot in row 1, a re-roll will keep that slot as greyed out, effectively limiting the player to max 6 upgrades per Shop).
 
-If a player dies in Combat, they go to the Map, then immediately to Combat, skipping the Shop stage. Only the level they lost can be picked until they beat it.
+If a player dies in Combat, they go straight to the preview of the level they lost, then to Combat, skipping the Map and Shop stages. They can't visit any other level until they beat it.
 
 ### 3.3.1 Combat - Basics
 
@@ -84,6 +84,7 @@ Using the randomized map and tanks previewed when picking the level, the player 
 - A single shot will kill either the enemy or the player
     - If the player dies, they lose one of their 3 lives and must retry the level, with all tanks
 - Each enemy tank has its own colour, in a fixed order (first red, second yellow, etc.) unrelated to its upgrades, so the player can match it to the preview
+    - Tanks created by upgrades (Friendly and Splitting) don't use these: they are always lime for enemies and light blue for the player's side
 
 Bombs explode after 6 seconds of being placed, flashing for the last 2 seconds
 

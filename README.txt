@@ -10,11 +10,11 @@ Menu:       start a new run, load or delete a saved one, or look at Past Saves (
 Saving:     automatic at the start of each shop and whenever a level is won or a life is lost.
             Quitting at any other time goes back to the last of these. Files are in saves/.
 Flow:       map -> level preview -> shop -> combat -> rewards -> map
-            (the first level, replays and retries after losing a life skip the shop)
+            (the first level and replays skip the shop; losing a life goes back to that level's preview)
 Map:        click a level, drag to move, wheel to zoom. ? marks a level where two paths
             merge and only one of them has been beaten. Esc in the preview goes back.
-Combat:    WASD move, mouse aim, LMB bullet, RMB bomb/wall/big bullet/decoy,
-            Space shield, Shift dash/jump/grapple, Esc pause (then Q for the menu)
+Combat:    WASD move, mouse aim, LMB bullet, RMB bomb/wall/big bullet/decoy/portal,
+            Space shield, Shift dash/jump/grapple/tunnel, Esc pause (then Q for the menu)
 Testing:    on the map: B beats the level under the pointer (with its rewards)
             in preview: R new walls and enemies, T the same with stronger enemies
             G +10 gold on the map, in preview and in the shop. Set "debug_keys": false in settings/settings.json to turn off.

@@ -14,8 +14,11 @@ CATEGORIES = "SADU"
 CATEGORY_NAMES = {"S": "Speed", "A": "Attack", "D": "Defence", "U": "Utility"}
 BASICS = [u["internal_name"] for u in UPGRADES if "B" in u["category"]]
 MAX_COPIES = 10
-RMB_UPGRADES = {"temporary_wall": "wall", "big_bullet": "big", "decoy": "decoy"}     # what RMB does with each
-SHIFT_UPGRADES = ("dash", "jump", "grapple")
+RMB_UPGRADES = {"temporary_wall": "wall", "big_bullet": "big", "decoy": "decoy",
+                "portals": "portal"}     # what RMB does with each
+SHIFT_UPGRADES = ("dash", "jump", "grapple", "tunnel")
+# what can be destroyed for good -> (the upgrade that restores it, where Run counts the losses)
+REPAIRS = {"tank_armor": ("armor_repair", "lost_armor"), "friendly": ("friendly_repair", "lost_friendlies")}
 ELEMENTS = {"fire_bullet": "fire", "frost_bullet": "frost", "lightning_bullet": "lightning"}
 # how many "limits" each upgrade needs in upgrades.json; the upgrades document says what each one is
 LIMITS_NEEDED = dict.fromkeys("""
@@ -24,10 +27,13 @@ LIMITS_NEEDED = dict.fromkeys("""
     more_bullets bullet_hell splitting power_up money_money_money cheaper_re_rolls even_cheaper_re_rolls
     scraps friendly bombertank quick_reload longer_dash short_fuse shorter_fuse extra_life extra_springs
     grapple wrap_around bounty long_throw fire_bullet melting_point wildfire deep_freeze lingering_frost
-    numbing_cold longer_arcs chain_lightning forked_lightning
+    numbing_cold longer_arcs chain_lightning forked_lightning extra_fuel extra_shovels earthquake tunnel
+    scout extra_decoys tough_decoy wrecking_ball homing_shells salvage shrapnel
+    armor_repair friendly_repair wandering_decoy armed_decoy
 """.split(), 1) | {"bigger_bombs": 2, "big_bullet": 3, "rubber_bullets": 2, "interesting": 2, "free_re_rolls": 2,
                  "dash": 2, "momentum": 2, "jump": 2, "heavy_landing": 2, "oil_trail": 2, "reactive_armor": 2,
-                 "frost_bullet": 3, "lightning_bullet": 2}
+                 "frost_bullet": 3, "lightning_bullet": 2, "portals": 3, "bulldozer": 2, "bounce_pads": 3,
+                 "drift": 2, "slipstream": 3, "rewind": 2}
 
 
 def check_limits():
@@ -135,9 +141,11 @@ class Run:
         self.holding = False
         self.offers = [None] * 6
         self.free_rerolls = 0
+        self.lost_armor = self.lost_friendlies = 0       # copies destroyed in combat and not restored
+        self.scouted = 0               # Scout re-rolls used since the last new level was beaten
         self.rmb = "bomb"
         self.element = None            # "fire", "frost" or "lightning", once one is owned
-        self.shift = None              # "dash", "jump" or "grapple", once one is owned
+        self.shift = None              # one of SHIFT_UPGRADES, once one is owned
         self.beaten = set()
         self.earned_achievements = {}  # level key -> set of achievement names
 
@@ -219,8 +227,7 @@ class Run:
             self.extra_lives_bought += 1
         self.owned[name] = self.count(name) + 1
         if name == "friendly":
-            armour = limit("tank_armor") if self.count("better_friendlies") else 0
-            self.friendlies += [{"armour": armour} for _ in range(limit("friendly"))]
+            self.add_friendly()
         elif name == "better_friendlies":
             for f in self.friendlies:
                 f["armour"] = limit("tank_armor")
@@ -232,6 +239,30 @@ class Run:
             self.shift = name
         elif name in ELEMENTS and not self.element:
             self.element = ELEMENTS[name]
+        return True
+
+    def add_friendly(self):
+        armour = limit("tank_armor") if self.count("better_friendlies") else 0
+        self.friendlies += [{"armour": armour} for _ in range(limit("friendly"))]
+
+    def restorable(self, name):
+        """How many destroyed copies of Tank Armor or Friendly the player could pay to get back."""
+        repair, lost = REPAIRS[name]
+        return getattr(self, lost) if self.count(repair) else 0
+
+    def can_restore(self, name):
+        return (self.restorable(name) > 0 and self.count(name) < MAX_COPIES
+                and self.gold >= limit(REPAIRS[name][0]))
+
+    def restore(self, name):
+        if not self.can_restore(name):
+            return False
+        repair, lost = REPAIRS[name]
+        self.gold -= limit(repair)
+        setattr(self, lost, getattr(self, lost) - 1)
+        self.owned[name] = self.count(name) + 1
+        if name == "friendly":
+            self.add_friendly()
         return True
 
     def reroll_cost(self):
@@ -287,12 +318,18 @@ class Run:
     def shift_options(self):
         return [name for name in SHIFT_UPGRADES if self.count(name)]
 
+    @property
+    def scouts_left(self):
+        return max(0, limit("scout") - self.scouted) if self.count("scout") else 0
+
     def element_options(self):
         return [element for name, element in ELEMENTS.items() if self.count(name)]
 
     def keep_only(self, name, amount):
         """Lose copies of an upgrade for good, once too little of what they gave is left."""
+        lost = REPAIRS[name][1]
         while self.count(name) > instances(amount, name):
+            setattr(self, lost, getattr(self, lost) + 1)
             self.owned[name] -= 1
             if not self.owned[name]:
                 del self.owned[name]
@@ -314,6 +351,7 @@ class Run:
             self.beaten.add(level_key)
             self.enemy_gold += enemies + bosses
             self.levels_completed += 1
+            self.scouted = 0
         new = []
         if self.count("achievements"):
             have = self.earned_achievements.setdefault(level_key, set())

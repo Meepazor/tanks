@@ -16,7 +16,7 @@ from python.canvas import Canvas
 from python.core import CFG, Combat
 from python.levelmap import LevelMap
 from python.toy import ToyStyle
-from python.upgrades import (ACHIEVEMENTS, BY_NAME, CATEGORY_NAMES, UPGRADES, Run, cats, describe, limit,
+from python.upgrades import (ACHIEVEMENTS, BY_NAME, CATEGORY_NAMES, REPAIRS, UPGRADES, Run, cats, describe, limit,
                              repeatable, roman)
 
 ART = json.loads((SETTINGS / "tanks.json").read_text())
@@ -179,12 +179,15 @@ class Game:
         self.state = "style"              # pick a look at the start of each run
 
     def open_map(self):
+        if self.lost:                     # there is nothing to choose, so show the level to retry
+            self.select(self.lost)
+            return
         self.map_centre = list(self.map_point(self.node))
         self.drag = None                  # [last mouse position, distance moved]
         self.state = "map"
 
     def can_visit(self, node):
-        return bool(node.level) and self.lost in (None, node)
+        return bool(node.level)
 
     def select(self, node):
         self.node, self.level = node, node.level
@@ -203,6 +206,16 @@ class Game:
     def start(self):
         self.prepare()
         self.state = "play"
+
+    def scout_walls(self):
+        self.run_state.scouted += 1
+        self.map.new_walls(self.node)
+        self.select(self.node)
+        self.autosave()                   # so that loading does not give the use back
+
+    def preview_back(self):
+        """To the map, or to the menu when the level must be retried."""
+        (self.open_menu if self.lost else self.open_map)()
 
     def leave_preview(self):
         if self.skips_shop():
@@ -250,9 +263,8 @@ class Game:
 
     def advance_screen(self):
         if self.state == "map":
-            target = self.lost or (None if self.map.start.beaten else self.map.start)
-            if target:                    # only when there is just one choice
-                self.select(target)
+            if not self.map.start.beaten:     # only when there is just one choice
+                self.select(self.map.start)
         elif self.state == "preview":
             self.leave_preview()
         elif self.state == "shop":
@@ -304,7 +316,7 @@ class Game:
                 self.open_menu()
         elif self.state == "preview" and key == pygame.K_ESCAPE:
             self.audio.play("click")
-            self.open_map()
+            self.preview_back()
         elif self.state == "map" and key == pygame.K_ESCAPE:
             self.audio.play("click")
             self.open_menu()
@@ -322,7 +334,6 @@ class Game:
                 run.reward(level.key, len(level.enemies), sum(boss for _, _, boss, _ in level.enemies),
                            run.gold, 0, [])
                 self.map.beat(node, run.enemy_budget)
-                self.lost = None
                 self.autosave()
         elif self.state == "preview" and not self.node.beaten and key in (pygame.K_t, pygame.K_r):
             if key == pygame.K_t:
@@ -466,8 +477,8 @@ class Game:
 
     def draw_world(self, area):
         p, laser = self.combat.player, []
-        if self.state == "play" and self.run_state.count("laser_sight") and p.alive and not p.flight:
-            path = self.combat.grid.trace(p.x, p.y, p.aim, p.bounces, p.ghost)
+        if self.state == "play" and self.run_state.count("laser_sight") and p.alive and not p.away:
+            path = self.combat.sight()
             laser = [(x, y) for x, y, _ in path[2::3]]
         self.world_view = self.style.show_world(self.canvas, area, self.combat, self.effects, laser)
 
@@ -489,7 +500,7 @@ class Game:
         self.draw_world((6, 40, W - 12, H - 76))
         p, parts = self.combat.player, []
         names = {"bomb": "bomb", "wall": f"wall ({p.walls_left})", "big": f"big bullet ({p.big_left})",
-                 "decoy": f"decoy ({p.decoys_left})"}
+                 "decoy": f"decoy ({p.decoys_left})", "portal": f"portal ({p.portals_left})"}
         if self.run_state.count("remote_detonator") and sum(b.owner is p for b in self.combat.bombs) >= p.max_bombs:
             names["bomb"] = "explode bomb"
         parts.append("RMB: " + names[p.rmb])
@@ -498,7 +509,12 @@ class Game:
         if p.shift:
             parts.append("Shift: " + {"dash": "dash " + ("ready" if p.dash_ready else "used"),
                                       "jump": f"jump ({p.jumps_left})",
-                                      "grapple": "grapple " + ("ready" if p.grapple_ready else "used")}[p.shift])
+                                      "grapple": "grapple " + ("ready" if p.grapple_ready else "used"),
+                                      "tunnel": "come up" if p.under > 0 else f"tunnel ({p.tunnels_left})"}[p.shift])
+        elif self.run_state.count("afterimage"):
+            parts.append("Shift: afterimage " + ("ready" if p.afterimage_ready else "used"))
+        if self.run_state.count("bulldozer"):
+            parts.append(f"Push wall ({p.pushes_left})")
         parts.append("Esc: pause")
         self.text("   ".join(parts), (12, H - 25), self.small, shadow=True)
 
@@ -531,8 +547,6 @@ class Game:
                 fill = [mix(c, background, 0.55) for c in fill]
             border = WHITE if node is hovered and open_now or node in needed else \
                 ui["gold"] if node.boss else ui["border"]
-            if node is self.lost:
-                border = (255, 90, 100)
             self.style.map_node(self.canvas, x, y, r, fill[0], fill[-1], border)
             if node.beaten:
                 tick = [(x - r * 0.4, y), (x - r * 0.1, y + r * 0.3), (x + r * 0.4, y - r * 0.3)]
@@ -543,7 +557,7 @@ class Game:
 
         left, right = self.canvas.left + 12, self.canvas.left + self.canvas.width - 12
         self.header("Map", left)
-        hint = "Retry the level you lost" if self.lost else "Click a level   Drag: move   Wheel: zoom   Esc: menu"
+        hint = "Click a level   Drag: move   Wheel: zoom   Esc: menu"
         self.text(hint, (left, H - 23), self.small, shadow=True)
         if CFG["debug_keys"]:
             self.text("Test: B beat, G gold", (right - self.small.size("Test: B beat, G gold")[0], H - 23),
@@ -567,13 +581,21 @@ class Game:
             lines.append((f"{len(node.level.enemies)} enemy tanks", WHITE))
             if node.beaten:
                 lines.append(("Beaten - replay for new achievements", self.ui["muted"]))
-            elif not self.can_visit(node):
-                lines.append(("Retry the level you lost first", self.ui["muted"]))
+            if self.run_state.count("scout"):
+                looks = ART["enemy_colours"]
+                for _, shape, boss, ups in node.level.enemies:
+                    names = ", ".join(upgrade_label(n, k) for n, k in ups.items()) or "No upgrades"
+                    colour = mix(looks[shape % len(looks)]["body"], WHITE, 0.35)
+                    for line in self.wrap(("Boss: " if boss else "") + names, self.small, 460):
+                        lines.append((line, colour))
+                if len(lines) > 30:
+                    lines[29:] = [("+ more in the preview", self.ui["muted"])]
         x, y = self.on_canvas(self.map_point(node))
         width = 28 + max(self.small.size(message)[0] for message, _ in lines)
         height = 24 + 19 * len(lines)
         gap = NODE_SIZE * 1.25 * self.map_zoom + 12
         y = y - gap - height if y - gap - height > self.map_area[1] else y + gap      # above, or below if no room
+        y = max(self.map_area[1] + 4, min(y, H - height - 8))      # a long list can be taller than the gap
         left = self.canvas.left
         x = max(left + 4, min(left + self.canvas.width - width - 8, x - width / 2))
         self.panel((x, y, width, height))
@@ -600,21 +622,25 @@ class Game:
                 self.text(line, (x + 40, y + j * 16), self.small)
             self.hovers.append(((x, y, 306, row_height), "Boss" if t.boss else "Enemy tank", t.ups))
         run = self.run_state
+        scouting = run.count("scout") and not self.node.beaten
+        if scouting:
+            self.button((W - 478, H - 44, 150, 36), "New walls", self.scout_walls, run.scouts_left > 0)
         if run.count("achievements"):
             here = run.earned_achievements.get(self.level.key, set())
             elsewhere = set().union(*run.earned_achievements.values(), set()) - here
             for y, label, names in ((656, "Earned here: ", here), (674, "Elsewhere: ", elsewhere)):
                 message = label + (", ".join(sorted(ACHIEVEMENT_NAMES[n] for n in names)) or "none")
-                self.text(self.wrap(message, self.small, 610)[0], (12, y), self.small, self.ui["muted"])
-        self.button((W - 314, H - 44, 130, 36), "Map", self.open_map)
+                self.text(self.wrap(message, self.small, 460 if scouting else 610)[0], (12, y), self.small, self.ui["muted"])
+        self.button((W - 314, H - 44, 130, 36), "Menu" if self.lost else "Map", self.preview_back)
         self.button((W - 170, H - 44, 156, 36), "To combat" if self.skips_shop() else "To shop", self.leave_preview)
         if CFG["debug_keys"]:
             self.text("Test: R new walls, G gold, T enemies", (12, H - 22), self.small, self.ui["muted"])
         # hovering over a tank on the map explains its upgrades too
         scale, wx, wy = self.world_view
-        for t in [self.combat.player] + self.combat.originals:
+        for t in self.combat.tanks:
             r = max(18, t.r * scale * 1.3)
-            name = "Your tank" if t.player else "Boss" if t.boss else "Enemy tank"
+            name = "Your tank" if t.player else "Friendly tank" if t.team == 0 else \
+                "Extra enemy tank" if t.extra else "Boss" if t.boss else "Enemy tank"
             self.hovers.append(((wx + t.x * scale - r, wy + t.y * scale - r, r * 2, r * 2), name, t.ups))
         self.draw_tooltip()
 
@@ -697,7 +723,14 @@ class Game:
         for i in range(6):
             self.draw_card(i, 14 + (i % 3) * 314, 38 + (i // 3) * 208)
         can_sell = run.count("barter")
-        self.text("Your upgrades" + (f" - click to sell for {limit('barter'):g}G" if can_sell else ""), (14, 458), colour=self.ui["muted"])
+        title = "Shop held" if run.holding else "Your upgrades"
+        self.text(title + (f" (sell {limit('barter'):g}G)" if can_sell else ""), (14, 458), colour=self.ui["muted"])
+        x = 306
+        for name, label in (("tank_armor", "Fix armor"), ("friendly", "Fix friendly")):
+            if run.restorable(name):     # one click restores one
+                self.button((x, 453, 238, 24), f"{label} {limit(REPAIRS[name][0]):g}G x{run.restorable(name)}",
+                            lambda name=name: run.restore(name), run.can_restore(name), font=self.small)
+                x += 244
         owned = [(n, k) for n, k in run.owned.items() if k]
         pages = max(1, math.ceil(len(owned) / OWNED_PER_PAGE))
         self.owned_page = min(self.owned_page, pages - 1)      # selling can empty the last page
@@ -717,14 +750,12 @@ class Game:
         if run.count("re_roll"):
             self.button((14, H - 46, 150, 36), f"Re-roll {run.reroll_cost():g}G", run.reroll,
                         run.gold >= run.reroll_cost())
-        rmb = {"bomb": "Bomb", "wall": "Wall", "big": "Big bullet", "decoy": "Decoy"}
+        rmb = {"bomb": "Bomb", "wall": "Wall", "big": "Big bullet", "decoy": "Decoy", "portal": "Portals"}
         shift = {name: BY_NAME[name]["name"] for name in run.shift_options()}
         element = {name: name.title() for name in run.element_options()}
         self.draw_choice((172, 206), "RMB", "rmb", run.rmb_options(), rmb)
         self.draw_choice((386, 186), "Shift", "shift", run.shift_options(), shift)
         self.draw_choice((580, 222), "Bullet", "element", run.element_options(), element)
-        if run.holding:
-            self.text("Shop held", (650, 458), self.small, self.ui["muted"])
         self.button((W - 150, H - 46, 136, 36), "To combat", self.start)
 
     def draw_choice(self, place, label, setting, options, names):
@@ -878,7 +909,7 @@ class Game:
             if self.state == "paused":
                 self.overlay("Paused", ["Leaving goes back to your last save"], "Esc: resume    Q: menu")
             elif self.state == "died":
-                self.overlay("Tank destroyed", [f"{run.lives} lives left"], "Enter: map")
+                self.overlay("Tank destroyed", [f"{run.lives} lives left"], "Enter: try again")
             elif self.state == "won":
                 lines = [f"{label}: {value:g}G" for label, value in self.rows] or ["No new rewards"]
                 if self.new_achievements:

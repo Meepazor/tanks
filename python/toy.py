@@ -4,7 +4,7 @@ import math
 import pygame
 
 from .core import CFG, FROST_CELL, TILE
-from .gfx import ELEMENT_COLOURS, look_of, zigzag
+from .gfx import EARTH, ELEMENT_COLOURS, PAD_COLOURS, PORTAL_COLOURS, look_of, zigzag
 
 INK = (38, 40, 52)
 
@@ -222,7 +222,7 @@ class ToyStyle:
             layer(shade(colour, 0.35), 10, 8, 52, 9, 4)
 
         img = self.smooth(("block", t, tuple(colour)), (math.ceil(76 * k), math.ceil(79 * k)), INK, paint)
-        w.blit(img, (cell[0] * t, cell[1] * t))
+        w.blit(img, (round(cell[0] * t), round(cell[1] * t)))
 
     def ground_for(self, size, grid):
         """The floor and the permanent walls, redrawn only when they change."""
@@ -244,12 +244,29 @@ class ToyStyle:
     def draw_world(self, w, combat, effects, laser):
         grid, d = combat.grid, self.tile / TILE      # d is screen pixels per game unit
         w.blit(self.ground_for(w.get_size(), grid), (0, 0))
+        pushed = {s.cell for s in combat.slides}
         for c, city in sorted(grid.temp.items()):
-            self.block(w, c, self.art["toy_city_wall" if city else "toy_temp_wall"])
+            if c not in pushed:
+                self.block(w, c, self.art["toy_city_wall" if city else "toy_temp_wall"])
 
         def dot(colour, x, y, r, width=0):
             self.disc(w, colour, x * d, y * d, r * d, max(1, width * d) if width else 0)
 
+        for c, team in combat.pads.items():
+            if c in grid.walls:
+                x, y = (c[0] + 0.5) * TILE, (c[1] + 0.44) * TILE
+                dot(INK, x, y, 15)
+                dot(PAD_COLOURS[team], x, y, 13)
+                dot((255, 255, 255), x, y, 8, 3)
+        for i, (x, y) in enumerate(combat.portals):
+            colour = PORTAL_COLOURS[i % 2]
+            dot(INK, x, y, 21)
+            dot(colour, x, y, 19)
+            dot(shade(colour, -0.6), x, y, 14)
+            if (x, y) in combat.links:
+                for j in range(3):       # sparks going round once it works
+                    a = combat.time * 4 + j * math.tau / 3
+                    dot(shade(colour, 0.6), x + math.cos(a) * 9, y + math.sin(a) * 9, 3)
         self.draw_frost(w, combat, d)
         for x, y, _, left in combat.oil:
             dot((52, 46, 66), x, y, 14 * min(1, left / 0.6))
@@ -265,10 +282,26 @@ class ToyStyle:
             dot((255, 170, 50), bomb.x + bomb.r * 0.7, bomb.y - bomb.r * 0.9, 3)
         for x, y in laser:
             dot((235, 50, 60), x, y, 1.6)
+        for s in combat.slides:
+            self.block(w, s.place, self.art["toy_wall" if s.kind == "wall" else
+                                            "toy_city_wall" if s.kind else "toy_temp_wall"])
 
         for tank in combat.tanks:                # soft shadows under every tank
+            if tank.under > 0:           # only a mound of earth shows
+                dot(shade(EARTH, -0.5), tank.x, tank.y, 18)
+                dot(EARTH, tank.x, tank.y, 16)
+                dot(shade(EARTH, 0.3), tank.x - 3, tank.y - 4, 8)
+                continue
+            if tank.slip_time > 0 or tank.drift_time > 0:        # streaks behind the tracks
+                colour = (190, 240, 255) if tank.slip_time > 0 else (255, 190, 80)
+                for back in (22, 29, 36):
+                    for side in (-10, 10):
+                        dot(colour, tank.x - math.cos(tank.heading) * back - math.sin(tank.heading) * side,
+                            tank.y - math.sin(tank.heading) * back + math.cos(tank.heading) * side, 3.5 - back / 18)
             dot((0, 0, 0, 55), tank.x + 3, tank.y + 5, tank.r * 1.05)
         for tank in sorted(combat.tanks, key=lambda t: t.flight is not None):    # jumping tanks on top
+            if tank.under > 0:
+                continue
             if tank.hook:
                 gap = math.dist(tank.hook, (tank.x, tank.y))
                 for i in range(int(gap / 5)):
@@ -280,7 +313,7 @@ class ToyStyle:
                 w.blit(img, (round(tank.x * d - img.get_width() / 2), round(y * d - img.get_height() / 2)))
             for i in range(min(tank.armour, 3)):
                 dot((225, 232, 244), tank.x, y, tank.r * (1.3 + 0.35 * up) + i * 4, 2)
-            if tank.protect > 0 and tank.ups.get("reactive_armor"):
+            if tank.protect > 0 and (tank.ups.get("reactive_armor") or tank.ups.get("rewind")):
                 dot((255, 214, 90, 200), tank.x, y, tank.r + 13, 3)
             if tank is combat.marked and combat.time > 0:
                 dot(self.ui["gold"], tank.x, y, tank.r + 17, 3)

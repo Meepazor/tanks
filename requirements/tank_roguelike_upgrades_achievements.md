@@ -38,7 +38,7 @@ Below is a table of the possible upgrades:
 |4|Faster Shots|Increase your bullet speed by {1}%|SR|3G||10|
 |5|Faster Tank|Increase your tank speed by {1}%|SR|3G||10|
 |6|Smaller Tank|Decrease your tank size by {1}%|DR|3G||4|
-|7|Tank Armor|Take {1} additional hit before losing (does not refresh)|DR|5G||1|
+|7|Tank Armor|Take {1} additional hit before losing (does not refresh)|DR|4G||1|
 |8|Front Shield|Press Space to raise a shield in front of where you're aiming for {1} seconds, once per round. Bullets bounce off the shield|D|5G|7|3|
 |9|Full Shield|Press Space to raise a shield around your tank for {1} seconds, once per round. Bullets bounce off the shield|D|8G|8|3|
 |10|Tank Bubble|You start each round with an additional shield that lasts {1} seconds. Bullets bounce off the shield|D|8G|8|5|
@@ -52,7 +52,7 @@ Below is a table of the possible upgrades:
 |18|Town Destruction|Your bombs can destroy temporary walls|A|4G|17||
 |19|City Destruction|Your bombs can destroy any wall|A|8G|18||
 |20|More Bombs|You can deploy {1} additional bomb|AR|4G||1|
-|21|Big Bullet|Instead of bombs your RMB button now shoots {1} slower, larger bullet per round|A|6G||1, 50, 150|
+|21|Big Bullet|Instead of bombs your RMB button now shoots {1} slower, larger bullet per round|A|6G||1, 80, 150|
 |22|Many Grand Bullets|You can shoot {1} additional Big Bullet each round|AR|4G|21|1|
 |23|Bouncy Big Bullets|Your Big Bullets bounce off walls {1} time|A|7G|21|1|
 |24|Bouncy Bullets|Your bullets bounce off walls {1} additional time|AR|3G||1|
@@ -60,7 +60,7 @@ Below is a table of the possible upgrades:
 |26|More Bullets|You can have {1} additional bullet|AR|3G||1|
 |27|Bullet Hell|You can have {1} additional bullets|A|10G|26|4|
 |28|Ghost Bullets|Your bullets only bounce off the edges and go through other walls|A|8G|24||
-|29|Splitting|When you die, split into {1} basic tanks|UDE|8G||2|
+|29|Splitting|When you die, split into {1} basic tanks|UDE|10G||2|
 |30|Power Up|When you shoot an ally for the first time each round, give that ally +{1}% movement and bullet speed|USE|8G||20|
 |31|Bank Shots|You can calculate using shots that hit walls|UAE|5G|24||
 |32|Money Money Money|At the end of each round, earn {1}G|UFR|5G||1|
@@ -69,7 +69,7 @@ Below is a table of the possible upgrades:
 |35|Even Cheaper Re-Rolls|Your re-rolls cost {1}G|UF|4G|34|1|
 |36|Free Re-rolls|You get {1} additional {2}G re-roll|UFR|4G|34|1, 0|
 |37|Scraps|Enemy tanks leave scraps when destroyed - run over them to get {1}G|UF|6G||0.5|
-|38|Friendly|You get {1} additional basic friendly tank|UR|5G||1|
+|38|Friendly|You get {1} additional basic friendly tank|UR|4G||1|
 |39|Better Friendlies|Your friendly tanks start with Faster Shots, Faster Tank and Tank Armor|U|5G|38||
 |40|Bombertank|You now have {1} bomb on the field at any one time|UE|2G||1|
 |41|Quick Reload|Decrease your reload time by {1}%|SAR|2G||10|
@@ -100,11 +100,36 @@ Below is a table of the possible upgrades:
 |66|Deep Freeze|Your frost slows enemies by a further {1}%|AR|4G|65|10|
 |67|Lingering Frost|Your frost lasts {1} additional second|SAR|3G|65|1|
 |68|Numbing Cold|Tanks in your frost reload at {1}% speed|A|5G|65|50|
-|69|Lightning Bullet|Your bullets each destroy {1} enemy bullet near their path|A|6G||1, 0.75|
+|69|Lightning Bullet|Your bullets each destroy {1} enemy bullet near their path|AD|6G||1, 0.75|
 |70|Longer Arcs|Your lightning reaches {1}% further|AR|3G|69|20|
-|71|Chain Lightning|When your Lightning Bullet hits an enemy, it also hits the nearest other enemy within {1} tiles|A|7G|69|3|
+|71|Chain Lightning|When your Lightning Bullet hits an enemy, it also hits the nearest other enemy within {1} tiles|A|7G|69|1.5|
 |72|Static Charge|When your lightning destroys a bullet, you reload instantly|SA|5G|69||
 |73|Forked Lightning|Your Lightning Bullets each destroy {1} additional bullet|A|5G|69|1|
+|74|Portals|Instead of bombs your RMB button now places two linked portals each round. Tanks and bullets that enter one come out of the other|UF|7G||1, 4, 3|
+|75|Bulldozer|Once per round, drive into a wall to push it until it hits something, destroying tanks in its way|S|6G||8, 0.25|
+|76|Extra Fuel|You can push {1} additional wall each round|SR|3G|75|1|
+|77|Bounce Pads|{1} random walls become springy each round. Your bullets bounce off them for free and speed up by {2}%|A|4G||3, 25, 5|
+|78|Earthquake|Once per round, destroying an enemy crumbles every wall within {1} tiles of it|AF|5G||2|
+|79|Tunnel|Once per round, press Shift to go underground for {1} seconds. You pass under walls and can't be hit or shoot|SF|6G||2|
+|80|Extra Shovels|You can tunnel {1} additional time each round|SFR|3G|79|1|
+|81|Drift|After you turn sharply, your next bullet within {1} second is {2}% faster|SA|4G||1, 50|
+|82|Slipstream|You move {1}% faster for {2} second after an enemy bullet narrowly misses you|SD|4G||30, 1, 0.5|
+|83|Afterimage|Using Shift leaves a decoy where you started. Without a Shift ability, Shift just leaves the decoy, once per round|SF|4G|57||
+|84|Rewind|Once per round, a hit that would destroy you takes you back to where you were {1} seconds ago|DF|10G||3, 1|
+|85|Scout|See enemy upgrades on the map, and re-roll the walls of {1} level after each new level you beat|UF|4G||1|
+|86|Wandering Decoy|Your decoys drive around randomly, at {1}% of normal speed|DF|4G|57|50|
+|87|Extra Decoys|You can place {1} additional decoy each round|DFR|6G|57|1|
+|88|Explosive Decoy|Your decoys explode like one of your bombs when they are destroyed|AF|5G|57||
+|89|Tough Decoy|Your decoys take {1} additional hit|DFR|6G|57|1|
+|90|Armed Decoy|Your decoys shoot at enemies, with {1} bullet at a time|AF|8G|57|1|
+|91|Unstoppable|Your Big Bullets go through every tank they hit instead of stopping at the first|A|5G|21||
+|92|Wrecking Ball|Your Big Bullets smash through the first {1} walls they hit, destroying them|A|5G|21|3|
+|93|Salvage|Destroying an enemy with a Big Bullet gives you {1} more this round|AF|5G|21|1|
+|94|Homing Shells|Your Big Bullets curve towards enemies ahead of them|A|6G|21|60|
+|95|Shrapnel|Your Big Bullets burst into {1} normal bullets when they are destroyed|A|6G|21|6|
+|96|Elemental Shells|Your Big Bullets also get your Fire, Frost or Lightning Bullet effects|A|4G|21||
+|97|Armor Repair|In the Shop, you can restore destroyed Tank Armor for {1}G each|UF|5G|7|2|
+|98|Friendly Repair|In the Shop, you can restore destroyed Friendly tanks for {1}G each|UF|5G|38|2|
 |Categories are defined as:||||||
 
 - B = Basic
@@ -178,6 +203,27 @@ The numbers inside each upgrade are its _limits_, listed in order in upgrades.js
 |Longer Arcs|% further|||
 |Chain Lightning|tiles it reaches|||
 |Forked Lightning|extra bullets destroyed|||
+|Portals|pairs of portals|tiles away they can be placed|times each bullet can use them|
+|Bulldozer|tiles per second the wall moves|seconds of pushing to start it||
+|Extra Fuel|extra pushes|||
+|Bounce Pads|springy walls|% faster per bounce|free bounces for each bullet|
+|Earthquake|tiles it reaches|||
+|Tunnel|seconds underground|||
+|Extra Shovels|extra tunnels|||
+|Drift|seconds to shoot in|% faster||
+|Slipstream|% faster|seconds|tiles that count as a near miss|
+|Rewind|seconds it goes back|seconds without damage afterwards||
+|Scout|levels to change|||
+|Extra Decoys|extra decoys|||
+|Tough Decoy|extra hits|||
+|Wandering Decoy|percentage of a basic tank's speed|||
+|Armed Decoy|bullets on screen at once for each decoy|||
+|Wrecking Ball|walls each bullet can destroy|||
+|Salvage|Big Bullets gained|||
+|Homing Shells|degrees they can turn each second|||
+|Shrapnel|bullets|||
+|Armor Repair|gold for each|||
+|Friendly Repair|gold for each|||
 
 All upgrades should be defined in a upgrades.json with all 4 attributes (plus an internal name which is just what the current lowercase of Upgrade Name in snake case). If an upgrade isn't in the upgrades.json file, it cannot show up or be acquired
 
@@ -189,7 +235,7 @@ Specific notes on upgrades:
 
 - 3 - You can only sell upgrades that others you have don't require (and any in the shop become unavailable). Selling repeatable upgrades reduces the cost penalty by 1G
 - 4 - All %'s compound, so -10% twice is -19% from the base
-- 7 - When the armour breaks, you lose it forever until you buy another instance of this upgrade, even if you lose the round + you can't sell Armor you have lost
+- 7 - When the armour breaks, you lose it forever until you buy another instance of this upgrade or restore it (97), even if you lose the round + you can't sell Armor you have lost
 - 8, 9, 10 - Bombs also destroy shields + when you shoot your shield goes down + enemies should activate their shield when they think a bullet will hit them + shields from 8 and 9 stay up for 3 seconds, the 10 shield for 5 seconds from the start of the round (their limits), and all bullets bounce off them
 - 9 - Taking 9 replaces 8's effect
 - 10 - Taking 10 does allow you to use 8/9 later, but you can't have both active
@@ -197,22 +243,22 @@ Specific notes on upgrades:
 - 14 - The wall is built along the tank's aim, from just in front of the tank to the first wall, tank, bomb or edge of the level, up to its limit of tiles. Each tile of it is destroyed separately
 - 14 - Enemies that can't hit any target shoot at temporary walls instead: the tile hiding their target if they can hit it, otherwise the nearest one they can. They ignore City Builder walls, and don't use up a Big Bullet on this
 - 16 - As bullets can't destroy these walls, a wall that would leave an enemy the player can't reach stops early to leave a gap
-- 14/21/57 - While you have an RMB effect, upgrades to the others can be taken but don't affect them unless it references your "alternate shot" generally + the player can pick what the RMB does within the Shop stage
-- 21 - The bullet is 150% the size, 50% the speed and cannot be destroyed by other bullets.
+- 14/21/57/74 - While you have an RMB effect, upgrades to the others can be taken but don't affect them unless it references your "alternate shot" generally + the player can pick what the RMB does within the Shop stage
+- 21 - The bullet is 150% the size, 80% the speed (its limits) and cannot be destroyed by other bullets.
 - 25 - Armor, other bullets, bombs, temp walls and shields can only take one rubber bullet before being destroyed
 - 28 - Including temp walls
 - 29/38 - All enemy tanks must be destroyed + tanks created via effects like these do not give rewards + all bullets hurt all tanks unless a specific upgrade prevents this + each tank created by this moves randomly and shoots at where a random enemy for it currently is
 - 30 - A tank with this upgrade will try to shoot its allies until it hits one, the shot does not do damage to the other tank
 - 31 - An enemy tank with bank shots will prioritize shots that bounce off walls
 - 33 - For every 4G (its second limit) you started the Combat with, not after
-- 38 - When the tank is destroyed you lose it forever until you buy another instance of this upgrade + you can't sell tanks you have lost + the tanks starts as if it's a basic enemy tank and is not controlled by the player + if an enemy gets this it's on their side
+- 38 - When the tank is destroyed you lose it forever until you buy another instance of this upgrade or restore it (98) + you can't sell tanks you have lost + the tanks starts as if it's a basic enemy tank and is not controlled by the player + if an enemy gets this it's on their side
 - 39 - Each existing and any future tanks get these benefits + once a given friendly tank loses its armor, it loses it forever
 - 40 - Any upgrades that affect bombs or "alternate" shots require the enemy to take this one first + the player does not need this
 - 1, 2, 3 - Basic upgrades can be sold like any other, including Barter itself (nothing more can be sold until it is bought again). A sold Basic upgrade is offered again in its Row 1 slot, from the next Shop or re-roll
 - 47 - You cannot sell this upgrade
 - 49 - You cannot sell this upgrade. It is used up after one Shop, each new purchase costs 1G more, and it does not count towards category odds
 - 40 - Enemies drop bombs when their target is close, and use temporary walls when a bullet is heading at them
-- 42/50/53 - If the player has more than one Shift effect, they can pick what Shift does within the Shop stage
+- 42/50/53/79 - If the player has more than one Shift effect, they can pick what Shift does within the Shop stage
 - 50 - A tank in the air can't be hit, but can aim and not shoot + if the landing spot is blocked the jump gets shorter, and if there is nowhere to land it isn't used up + a tank that isn't moving jumps the way it is facing + enemies jump to dodge bullets
 - 52/56 - Nearby means within 1.5 tiles (their second limit), and includes the tank's own bullets
 - 52 - A stunned tank can't move, aim or shoot. Enemies with this can stun the player and their friendly tanks
@@ -223,7 +269,7 @@ Specific notes on upgrades:
 - 59 - It doesn't matter what destroys the marked enemy + like other rewards it is only earned the first time a level is beaten, so no enemy is marked in replays
 - 60 - The distance is measured from the edge of the tank, and bombs still stop at walls
 - 61/65/69 - A tank only uses one of these at a time. The player can own more than one and picks which is equipped within the Shop stage. Upgrades for the others can be taken but do nothing until theirs is equipped + an enemy can't be given more than one of the three
-- 61/65/69 - These affect a tank's normal bullets, not Big Bullets
+- 61/65/69 - These affect a tank's normal bullets, not Big Bullets unless it has Elemental Shells
 - 61 - The bullet carries on into the tank, so it destroys a tank that has only one armor left + each bullet can go through one instance of armor, plus one per Melting Point + Reactive Armor still destroys the bullet
 - 63 - Both the shield and the bullet are destroyed
 - 64 - Nearby means within 1.5 tiles (its limit) without a wall in the way + it hurts everyone on the other side to the shooter, except tanks behind a shield + it does not set off further explosions
@@ -231,3 +277,27 @@ Specific notes on upgrades:
 - 66 - All %'s compound, so the first one is 75% x 90% = 67.5% speed
 - 69 - Each bullet destroys only its limit of enemy bullets, nearest first + lightning reaches 0.75 tiles from the bullet (its second limit), even past walls + it doesn't destroy Big Bullets + two enemy Lightning Bullets destroy each other + bullets destroyed this way don't count towards Deflector
 - 71 - There can't be a wall or shield in the way of the second enemy, and it doesn't chain any further
+- 74 - A portal goes on the tile the player points at, or as near to it as walls and its range (its second limit) allow + nothing happens until both are placed + any tank or bullet can use them, on either side, but bombs can't + bullets keep their direction and can go through 3 times (its third limit) + a tank must move off a portal before using it again, and can't go through if a tank is in the way at the other end + enemies don't aim through them
+- 74 - Pushed walls and temporary walls stop at portals
+- 75 - The tank must drive straight at the wall for a moment (its second limit) + the wall stops at another wall, a bomb, a portal or the edge + it damages any tank on either side except the one pushing, and stops if that tank survives + temporary walls can be pushed too + it isn't used up if the wall can't move
+- 75 - A wall that would cut off part of the level where it stops crumbles instead
+- 75 - Enemies push a wall when a target is straight behind it
+- 77 - The same walls are springy in the preview and every time the level is played + only bullets from the side with the upgrade bounce for free, up to 5 times each (its third limit) + they have no effect on Ghost Bullets
+- 78 - It is saved until an enemy with a wall near it is destroyed + it includes temporary and City Builder walls
+- 79 - Enemies can't see a tank that is underground + pressing Shift again comes up early, where there is room + if time runs out under a wall or tank, it comes up at the nearest free tile
+- 81 - A sharp turn is about 90 degrees, and two quick half turns count
+- 82 - A near miss is within half a tile (its third limit) + bullets that a shield bounces don't count
+- 83 - These decoys are extra, so they don't use up the ones from Decoy
+- 83/86/87/88/89/90 - These apply to every decoy, including ones left by Afterimage
+- 84 - It happens after armor and shields are used up + nothing can hurt the tank for 1 second afterwards (its second limit) + the life is not lost + if something is in the way there, it goes to the next place along its path with room
+- 85 - Used from the preview of a level that hasn't been beaten + the enemies and their upgrades stay the same, but they start in new places + replays don't give another use
+- 88 - Upgrades to bombs apply, and it can hurt the player
+- 86 - The player's own speed upgrades don't change a decoy's speed
+- 90 - Decoys shoot normal bullets as often as a basic enemy does, but each has to wait for its last bullet to be gone
+- 91 - Each bullet hurts a tank once, so a tank with armor survives it + shields still bounce it, and walls still stop it
+- 92 - It includes temporary and City Builder walls, but not the edges of the level + with Bouncy Big Bullets, it smashes walls first and then bounces
+- 93 - Each Big Bullet can only win back one use, however many enemies it destroys + decoys don't count, and neither do enemies destroyed by its other effects (such as Shrapnel)
+- 94 - They only turn towards targets they can see within 90 degrees of the way they are going + the turn is slow enough to dodge
+- 95 - The bullets fly out evenly in every direction, with the tank's other bullet upgrades, and can hurt the tank that shot them + they don't count towards how many bullets a tank can have + they don't hurt the tank the Big Bullet burst on
+- 97/98 - The price never goes up + everything destroyed earlier in the run can be restored, including before this was bought + sold upgrades can't be restored + there can still be no more than 10 of each + restoring one makes the next new copy cost 1G more, as owning it normally does
+- 98 - A restored tank comes back like a new one, so it has armor with Better Friendlies. A tank that has only lost its armor can't be repaired
