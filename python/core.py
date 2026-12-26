@@ -49,6 +49,9 @@ def dist_to(a, point):
     return math.hypot(a.x - point[0], a.y - point[1])
 
 
+BANK_ANGLES, BANK_ANGLES_PER_STEP = 72, 4         # directions tried for a bank shot, and how many at a time
+
+
 class Grid:
     def __init__(self, w, h):
         self.w, self.h, self.walls = w, h, set()
@@ -323,6 +326,7 @@ class Tank:
         self.path, self.patrol = [], []
         self.wander = self.stuck = self.repath = self.think_bank = 0.0
         self.bank_angle = self.seen = None
+        self.bank_search = None         # (offset, next direction) while looking for a bank shot
         self.breach = None              # a temporary wall tile to shoot when nothing else can be hit
         self.look = 0.0
         self.bumped, self.avoid = None, 0.0
@@ -1260,18 +1264,51 @@ class Combat:
                 return True
         return False
 
-    def find_bank_shot(self, tank, target):
-        offset = self.rng.random() * math.tau / 72
-        for i in range(72):
-            angle = offset + i * math.tau / 72
-            path = self.grid.trace(tank.x, tank.y, angle, tank.bounces, tank.ghost)
-            for x, y, used in path:
-                if used and math.hypot(x - target.x, y - target.y) < target.r:
+    def find_bank_shot(self, tank, target, offset, first, count):
+        """Try some of the BANK_ANGLES directions for a shot that bounces into the target. Returns an angle or None.
+
+        This is the slowest thing enemies do, so it follows the same path as Grid.trace without calling anything."""
+        w, h, size, sin, cos = self.grid.w, self.grid.h, TILE, math.sin, math.cos
+        shut = set() if tank.ghost else self.grid.walls | self.grid.temp.keys()
+        allies = [(o is tank, o.x, o.y, o.r ** 2) for o in self.tanks if o.team == tank.team and o is not target]
+        tx, ty, reach = target.x, target.y, target.r ** 2
+        for i in range(first, min(first + count, BANK_ANGLES)):
+            angle = offset + i * math.tau / BANK_ANGLES
+            vx, vy = cos(angle) * 6, sin(angle) * 6
+            x, y, used = tank.x, tank.y, 0
+            for _ in range(233):         # 1400 units of travel, 6 at a time
+                hit = False
+                cx, cy = int((x + vx) // size), int(y // size)
+                if not (0 <= cx < w and 0 <= cy < h) or (cx, cy) in shut:
+                    vx, hit = -vx, True
+                cx, cy = int(x // size), int((y + vy) // size)
+                if not (0 <= cx < w and 0 <= cy < h) or (cx, cy) in shut:
+                    vy, hit = -vy, True
+                if hit:
+                    used += 1
+                    if used > tank.bounces:
+                        break
+                x, y = x + vx, y + vy
+                if used and (x - tx) ** 2 + (y - ty) ** 2 < reach:
                     return angle
-                if any(o is not target and (o is not tank or used) and math.hypot(x - o.x, y - o.y) < o.r
-                       for o in self.tanks if o.team == tank.team):
+                if any((used or not own) and (x - ox) ** 2 + (y - oy) ** 2 < near for own, ox, oy, near in allies):
                     break
         return None
+
+    def plan_bank_shot(self, tank, target, dt):
+        """Look for a bank shot about twice a second, a few directions per step so that no frame is held up."""
+        tank.think_bank -= dt
+        if tank.bank_search is None and tank.think_bank <= 0:
+            tank.think_bank = 0.5 + self.rng.random() * 0.2
+            tank.bank_search = (self.rng.random() * math.tau / BANK_ANGLES, 0)
+        if tank.bank_search:
+            offset, first = tank.bank_search
+            angle = self.find_bank_shot(tank, target, offset, first, BANK_ANGLES_PER_STEP)
+            first += BANK_ANGLES_PER_STEP
+            if angle is not None or first >= BANK_ANGLES:        # until then it keeps its last answer
+                tank.bank_angle, tank.bank_search = angle, None
+            else:
+                tank.bank_search = offset, first
 
     def find_breach(self, tank, target):
         """A temporary wall tile this tank can shoot down: the one hiding its target, or else the nearest."""
@@ -1434,10 +1471,7 @@ class Combat:
         want = math.atan2(point[1] - tank.y, point[0] - tank.x)
         banking = False
         if not ally and tank.ups.get("bank_shots") and tank.bounces:
-            tank.think_bank -= dt
-            if tank.think_bank <= 0:
-                tank.think_bank = 0.5 + self.rng.random() * 0.2
-                tank.bank_angle = self.find_bank_shot(tank, target)
+            self.plan_bank_shot(tank, target, dt)
             if tank.bank_angle is not None:
                 want, banking = tank.bank_angle, True
         breaching = not direct and not banking and self.grid.temp.get(tank.breach) is False

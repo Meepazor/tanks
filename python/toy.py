@@ -36,7 +36,7 @@ class ToyStyle:
     def __init__(self, art):
         self.art, self.ui = art, art["ui_toy"]
         self.cache = {}
-        self.ground, self.ground_key = None, None
+        self.ground, self.ground_key, self.ground_walls = None, None, set()
         self.tile = 72                   # screen pixels per map tile
         self.resize(1)
 
@@ -225,21 +225,28 @@ class ToyStyle:
         w.blit(img, (round(cell[0] * t), round(cell[1] * t)))
 
     def ground_for(self, size, grid):
-        """The floor and the permanent walls, redrawn only when they change."""
-        key = (size, frozenset(grid.walls))
+        """The floor and the permanent walls, kept between frames. Only the parts that change are redrawn."""
+        key, walls = (size, self.tile, grid.w, grid.h), set(grid.walls)
         if self.ground_key != key:
-            surf, t = pygame.Surface(size), self.tile
-            mat = self.art["toy_floor"]
-            surf.fill(mat)
-            for x in range(grid.w):
-                for y in range(grid.h):
-                    if (x + y) % 2:
-                        surf.fill(shade(mat, 0.07), (x * t, y * t, t, t))
-                    self.disc(surf, shade(mat, -0.08), (x + 0.5) * t, (y + 0.5) * t, t / 18)
-            for c in sorted(grid.walls):  # left to right, so a wall covers its neighbour's shadow
-                self.block(surf, c, self.art["toy_wall"])
-            self.ground, self.ground_key = surf, key
+            self.ground, self.ground_key = pygame.Surface(size), key
+            self.paint_ground(self.ground, grid, [(x, y) for x in range(grid.w) for y in range(grid.h)], walls)
+        elif self.ground_walls != walls:
+            t, reach = self.tile, math.ceil(self.tile * 79 / 72)
+            for x, y in self.ground_walls ^ walls:       # a wall's shadow spills onto its neighbours
+                self.ground.set_clip((x * t, y * t, reach, reach))
+                self.paint_ground(self.ground, grid, [(x + i, y + j) for i in (-1, 0, 1) for j in (-1, 0, 1)], walls)
+            self.ground.set_clip(None)
+        self.ground_walls = walls
         return self.ground
+
+    def paint_ground(self, surf, grid, cells, walls):
+        t, mat = self.tile, self.art["toy_floor"]
+        for x, y in cells:
+            if grid.inside((x, y)):
+                surf.fill(shade(mat, 0.07) if (x + y) % 2 else mat, (x * t, y * t, t, t))
+                self.disc(surf, shade(mat, -0.08), (x + 0.5) * t, (y + 0.5) * t, t / 18)
+        for c in sorted(walls.intersection(cells)):      # left to right, so a wall covers its neighbour's shadow
+            self.block(surf, c, self.art["toy_wall"])
 
     def draw_world(self, w, combat, effects, laser):
         grid, d = combat.grid, self.tile / TILE      # d is screen pixels per game unit
