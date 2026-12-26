@@ -7,11 +7,12 @@ from . import SETTINGS
 
 TERRAIN = json.loads((SETTINGS / "terrain.json").read_text(encoding="utf-8"))
 KINDS = {t["kind"]: t for t in TERRAIN.values() if isinstance(t, dict) and "kind" in t}
+SKY = {t["planes"]["kind"]: t["planes"] for t in KINDS.values() if "planes" in t}     # only in the Planes mode
 
 
 def limit(kind, number=1):
     """One of a feature's limits, counted from 1."""
-    return KINDS[kind]["limits"][number - 1]
+    return (KINDS.get(kind) or SKY[kind])["limits"][number - 1]
 
 
 def themes(categories):
@@ -21,6 +22,60 @@ def themes(categories):
 
 def features(categories):
     return [TERRAIN[c] for c in categories if c in TERRAIN]
+
+
+def amount(feature, level):
+    """The share of the open floor it should cover. Levels with two features have less of each."""
+    share = min(feature["most_share"], feature["share"] + feature["share_per_position"] * level.position)
+    return share * (TERRAIN["merged_share"] if len(features(level.categories)) > 1 else 1)
+
+
+def lay_sky(level, found):
+    """The Planes mode's own features: {"wind": {cell: the way it blows}, "clouds": set of cells}."""
+    sky = {"wind": {}, "clouds": set()}
+    grid = level.grid
+    cells = [(x, y) for x in range(grid.w) for y in range(grid.h) if grid.is_open((x, y))]
+    tanks = [level.player_cell] + [enemy[0] for enemy in level.enemies]
+    for feature in features(level.categories):
+        feature = feature.get("planes")
+        rng = random.Random(f"sky {level.key!r}")
+        if feature and feature["kind"] == "wind":        # straight lanes, from one side to the other
+            axis, width = rng.randrange(2), feature["lane_width"]        # 0 for columns, 1 for rows
+            length = (grid.w, grid.h)[axis]
+            starts = [s for s in range(length - width + 1) if not s <= level.player_cell[axis] < s + width]
+            for _ in range(max(1, round(amount(feature, level) * length / width))):
+                if not starts:
+                    break
+                start, push = rng.choice(starts), rng.choice((1, -1))
+                starts = [s for s in starts if abs(s - start) >= width + feature["gap"]]
+                sky["wind"].update({c: (push, 0) if axis else (0, push) for c in cells if start <= c[axis] < start + width})
+        elif feature:
+            used = set(tanks).union(*found.values())
+            sky["clouds"] = patches(rng, feature, cells, used, tanks, round(amount(feature, level) * len(cells)))
+    return sky
+
+
+def patches(rng, feature, cells, used, tanks, wanted, fits=lambda c: True):
+    """Grow patches of joined tiles until there are enough. `fits` can turn a tile down."""
+    placed = set()
+    free = [c for c in cells if c not in used and all(math.dist(c, t) > feature["clear"] for t in tanks)]
+    for _ in range(200):
+        starts = [c for c in free if c not in placed and all(math.dist(c, p) > feature["gap"] for p in placed)]
+        if len(placed) >= wanted or not starts:
+            break
+        patch, size = [], min(rng.randint(*feature["patch"]), wanted - len(placed))
+        edge = [rng.choice(starts)]
+        while edge and len(patch) < size:
+            c = edge.pop(rng.randrange(len(edge)))
+            if c in placed or c not in free:
+                continue
+            if not fits(c):
+                free.remove(c)
+                continue
+            placed.add(c)
+            patch.append(c)
+            edge += [(c[0] + x, c[1] + y) for x, y in ((1, 0), (-1, 0), (0, 1), (0, -1))]
+    return placed
 
 
 def lay(level):
@@ -36,31 +91,19 @@ def lay(level):
     tanks = [level.player_cell] + [enemy[0] for enemy in level.enemies]
     cells = [(x, y) for x in range(grid.w) for y in range(grid.h) if grid.is_open((x, y))]
     used = set(tanks)
+
+    def still_joined(c):                 # tanks must still be able to get everywhere
+        grid.water.add(c)
+        if grid.connected():
+            return True
+        grid.water.discard(c)
+        return False
+
     for feature in chosen:
-        kind, placed = feature["kind"], set()
-        share = min(feature["most_share"], feature["share"] + feature["share_per_position"] * level.position)
-        wanted = round(share * len(cells) * (TERRAIN["merged_share"] if len(chosen) > 1 else 1))
-        free = [c for c in cells if c not in used and all(math.dist(c, t) > feature["clear"] for t in tanks)]
-        for _ in range(200):
-            starts = [c for c in free if c not in placed and all(math.dist(c, p) > feature["gap"] for p in placed)]
-            if len(placed) >= wanted or not starts:
-                break
-            patch, size = [], min(rng.randint(*feature["patch"]), wanted - len(placed))
-            edge = [rng.choice(starts)]
-            while edge and len(patch) < size:
-                c = edge.pop(rng.randrange(len(edge)))
-                if c in placed or c not in free:
-                    continue
-                if kind in ("water", "barrels"):     # tanks must still be able to get everywhere
-                    grid.water.add(c)
-                    if not grid.connected():
-                        grid.water.discard(c)
-                        free.remove(c)
-                        continue
-                placed.add(c)
-                patch.append(c)
-                edge += [(c[0] + x, c[1] + y) for x, y in ((1, 0), (-1, 0), (0, 1), (0, -1))]
-        found[kind] = placed
+        solid = feature["kind"] in ("water", "barrels")
+        wanted = round(amount(feature, level) * len(cells))
+        placed = patches(rng, feature, cells, used, tanks, wanted, *([still_joined] if solid else []))
+        found[feature["kind"]] = placed
         used |= placed
     return found
 

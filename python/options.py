@@ -2,7 +2,7 @@
 import json
 
 from . import saves
-from .core import CFG
+from .core import CFG, PLANES
 
 
 class Options:
@@ -10,12 +10,15 @@ class Options:
         self.music, self.sound = CFG["music_volume"], CFG["volume"]      # volumes from 0 to 1
         self.music_on, self.fullscreen = True, bool(CFG["fullscreen"])
         self.shake = True                 # screen shake
+        self.plane_controls = "bank"      # or "slip", from planes.json
         try:
             found = json.loads(self.file.read_text(encoding="utf-8"))
             for name, value in vars(self).copy().items():
                 new = found.get(name, value)
                 if isinstance(value, bool):
                     setattr(self, name, bool(new))
+                elif isinstance(value, str):
+                    setattr(self, name, new if new in PLANES["controls"] else value)
                 else:
                     setattr(self, name, max(0.0, min(1.0, float(new))))
         except (OSError, ValueError, TypeError, AttributeError):

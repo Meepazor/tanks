@@ -70,18 +70,34 @@ def tile(name):
 
 
 def tank_part(part, look, pixels, angle):
-    """A hull or turret, resized to the tank and turned in 16 steps."""
+    """A hull or turret, or a biplane or its gun, resized to the tank and turned in 16 steps."""
     step = round(angle / (math.pi / 8)) % 16
 
     def make():
         palette = {"o": COLOURS["o"], "t": look["tracks"], "l": look["track_light"],
                    "b": look["body"], "h": look["highlight"]}
+        if part == "gun":                # stands out from the plane, to show where it is aiming
+            palette["l"] = palette["h"] = GUN_COLOUR
         img = sprite(SPRITES[part], palette)
-        size = max(6, round(len(SPRITES[part][0]) * pixels / len(SPRITES["hull"])))
+        whole = 11 if part in ("plane", "gun") else len(SPRITES["hull"])     # wings reach a little past the edge
+        size = max(6, round(len(SPRITES[part][0]) * pixels / whole))
         img = pygame.transform.scale(img, (size, size))
         return pygame.transform.rotate(img, -step * 22.5)
 
     return cached((part, tuple(look["body"]), pixels, step), make)
+
+
+_shadows = {}
+GUN_COLOUR = (232, 236, 244)
+
+
+def shadow_of(img):
+    """A see-through dark copy of a picture, to draw on the ground below it."""
+    if img not in _shadows:
+        if len(_shadows) > 2000:
+            _shadows.clear()
+        _shadows[img] = pygame.mask.from_surface(img).to_surface(setcolor=(0, 0, 0, 70), unsetcolor=(0, 0, 0, 0))
+    return _shadows[img]
 
 
 def shade(colour, amount):
@@ -95,6 +111,68 @@ def themed_tile(name, colour):
     palettes = {"wall": {"m": -0.45, "b": 0, "h": 0.28}, "floor": {".": 0, "d": -0.08, "l": 0.18}}
     return cached((name, tuple(colour)), lambda: sprite(
         SPRITES[name], {char: shade(colour, amount) for char, amount in palettes[name].items()}))
+
+
+def mix(a, b, amount):
+    return tuple(round(x + (y - x) * amount) for x, y in zip(a, b))
+
+
+def lane_floor(combat, c, colour):
+    """The floor under a wind lane is tinted, so the lane is easy to see."""
+    return mix(colour, terrain.SKY["wind"]["colour"], 0.13) if c in combat.sky["wind"] else colour
+
+
+def wind_marks(combat):
+    """Arrows that blow along the wind lanes, as pairs of points in game units."""
+    for (cx, cy), (dx, dy) in combat.sky["wind"].items():
+        if (cx + cy) % 2 or (cx, cy) in combat.grid.temp:
+            continue
+        part = (combat.time * 1.1 + (cx * 7 + cy * 13) % 10 / 10) % 1
+        x, y = (cx + 0.5 + dx * (part - 0.5)) * TILE, (cy + 0.5 + dy * (part - 0.5)) * TILE
+        long, head = 24 * math.sin(math.pi * part), 7 * math.sin(math.pi * part)
+        if head < 2:
+            continue
+        yield (x - dx * long, y - dy * long), (x, y)
+        for side in (1, -1):
+            yield (x, y), (x - dx * head - dy * head * side, y - dy * head - dx * head * side)
+
+
+def drawn_tanks(combat):
+    """Everything that can be seen, jumping tanks last so they are on top. Clouds hide enemies."""
+    return sorted((t for t in combat.tanks if t.team == 0 or t.cover < 0.95), key=lambda t: t.flight is not None)
+
+
+def faded(img, tank):
+    """See-through while a cloud is hiding it. The player's own side never disappears."""
+    if tank.cover <= 0:
+        return img
+    img = img.copy()
+    img.set_alpha(round(255 * (1 - tank.cover * (0.5 if tank.team == 0 else 1))))
+    return img
+
+
+def cloud_tile(sides):
+    """A 16 pixel tile of cloud, with a bumpy edge on its open sides (left, right, top, bottom)."""
+    look, (left, right, top, bottom) = terrain.SKY["clouds"], sides
+    bump = (2, 1, 0, 0, 1)
+
+    def inside(x, y):
+        return not (left and x < bump[y % 5] or right and 15 - x < bump[y % 5] or top and y < bump[x % 5]
+                    or bottom and 15 - y < bump[x % 5] or left and top and x + y < 5
+                    or right and top and 15 - x + y < 5 or left and bottom and x + 15 - y < 5
+                    or right and bottom and 30 - x - y < 5)
+
+    def make():
+        surf = pygame.Surface((16, 16), pygame.SRCALPHA)
+        curls = {(4, 6), (5, 5), (6, 5), (7, 6), (9, 11), (10, 10), (11, 10), (12, 11)}
+        for x in range(16):
+            for y in range(16):
+                if inside(x, y):
+                    low = bottom and not (y < 13 and inside(x, y + 2))
+                    surf.set_at((x, y), look["edge"] if low or (x, y) in curls else look["colour"])
+        return surf
+
+    return cached(("cloud", sides), make)
 
 
 def open_sides(cells, c):
@@ -244,9 +322,9 @@ class PixelStyle:
                 height = (4 - step) * 6
                 canvas.fill(colour, (left, cy if dy > 0 else cy - height, 6, height))
 
-    def tank_icon(self, canvas, look, x, y, zoom=2):
-        for part in ("hull", "turret"):
-            img = tank_part(part, look, 12, -math.pi / 2)
+    def tank_icon(self, canvas, look, x, y, zoom=2, plane=False):
+        for part in ("plane", "gun") if plane else ("hull", "turret"):
+            img = tank_part(part, look, 11 if plane else 12, -math.pi / 2)
             size = zoom * canvas.scale
             canvas.blit_centred(crisp(img, (img.get_width() * size, img.get_height() * size)), x, y)
 
@@ -288,9 +366,12 @@ class PixelStyle:
             pygame.draw.circle(surf, (120, 100, 84), (x, y), pixels // 2 - 1)
             y -= round(tank.height * 10)
             pixels += round(tank.height * 5)
-        for part, angle in (("hull", tank.heading), ("turret", tank.aim)):
+        body, gun = ("plane", "gun") if tank.plane else ("hull", "turret")
+        for part, angle in ((body, tank.heading), (gun, tank.aim)):
             img = tank_part(part, look_of(self.art, tank), pixels, angle)
-            surf.blit(img, (x - img.get_width() // 2, y - img.get_height() // 2))
+            if part == "plane":
+                surf.blit(faded(shadow_of(img), tank), (x - img.get_width() // 2 + 2, y - img.get_height() // 2 + 4))
+            surf.blit(faded(img, tank), (x - img.get_width() // 2, y - img.get_height() // 2))
         for i in range(min(tank.armour, 3)):
             pixel_ring(surf, (190, 200, 220), x, y, pixels * 0.72 + i * 2, gap=3)
         if tank.shield:
@@ -321,7 +402,7 @@ class PixelStyle:
 
         for x, y in cells:
             theme = terrain.theme_at(combat.themes, (x, y), combat.grid.w)
-            surf.blit(themed_tile("floor", theme["floor"]), (x * 16, y * 16))
+            surf.blit(themed_tile("floor", lane_floor(combat, (x, y), theme["floor"])), (x * 16, y * 16))
             dots(terrain.decal_at(theme, (x, y)), x, y, theme["decal_colour"])
             for kind in ("ice", "water"):
                 tiles, look = combat.terrain[kind], terrain.KINDS[kind]
@@ -335,6 +416,8 @@ class PixelStyle:
                     else:
                         dots([(2, 5), (3, 4), (4, 4), (5, 5), (6, 5), (9, 11), (10, 10), (11, 10), (12, 11), (13, 11)],
                              x, y, shade(look["colour"], 0.4))
+            if (x, y) in combat.sky["clouds"]:
+                surf.blit(cloud_tile(open_sides(combat.sky["clouds"], (x, y))), (x * 16, y * 16))
             if (x, y) in combat.terrain["launchers"]:
                 look = terrain.KINDS["launchers"]
                 for inset, colour in ((1, COLOURS["o"]), (2, look["edge"]), (4, look["colour"]), (6, look["edge"])):
@@ -354,6 +437,8 @@ class PixelStyle:
     def draw_world(self, w, combat, effects, laser):
         grid, U = combat.grid, self.U
         w.blit(self.ground.get(w.get_size(), 16, combat, effects.tracks), (0, 0))
+        for a, b in wind_marks(combat):
+            pygame.draw.line(w, terrain.SKY["wind"]["colour"], [round(v / self.U) for v in a], [round(v / self.U) for v in b])
         pushed = {s.cell for s in combat.slides}
         for (x, y), city in grid.temp.items():
             if (x, y) in combat.barrels:
@@ -416,7 +501,7 @@ class PixelStyle:
             w.fill(COLOURS["o"], (round(x * 16) + 2, round(y * 16) + 2, 16, 16))
             wall = terrain.theme_at(combat.themes, s.cell, grid.w)["wall"]
             w.blit(themed_tile("wall", wall) if kind == "wall" else tile(kind), (round(x * 16), round(y * 16)))
-        for tank in sorted(combat.tanks, key=lambda t: t.flight is not None):    # jumping tanks on top
+        for tank in drawn_tanks(combat):
             if tank.hook:
                 gap = math.dist(tank.hook, (tank.x, tank.y))
                 for i in range(int(gap / 6)):

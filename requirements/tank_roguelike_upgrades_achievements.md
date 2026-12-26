@@ -130,6 +130,7 @@ Below is a table of the possible upgrades:
 |96|Elemental Shells|Your Big Bullets also get your Fire, Frost or Lightning Bullet effects|A|4G|21||
 |97|Armor Repair|In the Shop, you can restore destroyed Tank Armor for {1}G each|UF|5G|7|2|
 |98|Friendly Repair|In the Shop, you can restore destroyed Friendly tanks for {1}G each|UF|5G|38|2|
+|99|Insulated Bullets|Enemy lightning can't destroy your bullets|AD|4G|||
 |Categories are defined as:||||||
 
 - B = Basic
@@ -141,6 +142,12 @@ Below is a table of the possible upgrades:
 - F = Player-only
 - no E or F = Can be got by either
 - R = Repeatable (can be acquired more than once)
+
+Each upgrade also has _modes_ in upgrades.json, written like its category: T = tanks and P = planes. Every upgrade is in both modes ("TP") except:
+
+- Oil Trail (T), as planes don't touch the ground
+
+An upgrade never appears in the Shop, or on enemies, in a mode it isn't for. If its modes are changed, saved runs in the other mode lose it when they are loaded and the player gets its starting cost back.
 
 The numbers inside each upgrade are its _limits_, listed in order in upgrades.json (for example `"limits": [1, 4]`). In a description, {1} is replaced by the first limit, {2} by the second, and so on. Limits that aren't in the description still work. This is what each limit controls:
 
@@ -301,3 +308,4 @@ Specific notes on upgrades:
 - 95 - The bullets fly out evenly in every direction, with the tank's other bullet upgrades, and can hurt the tank that shot them + they don't count towards how many bullets a tank can have + they don't hurt the tank the Big Bullet burst on
 - 97/98 - The price never goes up + everything destroyed earlier in the run can be restored, including before this was bought + sold upgrades can't be restored + there can still be no more than 10 of each + restoring one makes the next new copy cost 1G more, as owning it normally does
 - 98 - A restored tank comes back like a new one, so it has armor with Better Friendlies. A tank that has only lost its armor can't be repaired
+- 99 - Lightning ignores these bullets, so it isn't used up on them and Static Charge gets nothing + it only covers the tank's own bullets, not those of its friendly tanks or decoys + it doesn't protect tanks from Chain Lightning

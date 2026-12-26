@@ -7,14 +7,14 @@ from datetime import datetime
 from . import GAME
 from .core import Grid, Level
 from .levelmap import LevelMap
-from .upgrades import BY_NAME, CATEGORIES, Offer, Run, limit
+from .upgrades import BY_NAME, CATEGORIES, Offer, Run, in_mode, limit
 
 FOLDER = GAME / "saves"    # runs in progress; lost runs go in saves/past
 VERSION = 1
 RUN_NUMBERS = {"gold": float, "total_gold": float, "lives": int, "enemy_gold": int, "levels_completed": int,
                "hold_bought": int, "extra_lives_bought": int, "free_rerolls": int, "scouted": int,
-               "lost_armor": int, "lost_friendlies": int}
-NEWER_NUMBERS = ("scouted", "lost_armor", "lost_friendlies")     # missing from older saves, where they are 0
+               "lost_armor": int, "lost_friendlies": int, "planes": int}
+NEWER_NUMBERS = ("scouted", "lost_armor", "lost_friendlies", "planes")     # missing from older saves, where they are 0
 DAMAGED = (ET.ParseError, LookupError, ValueError, TypeError, AttributeError, ArithmeticError, OSError)
 
 
@@ -33,9 +33,10 @@ class Save:
 class PastSave:
     """What is remembered about a lost run."""
 
-    def __init__(self, name, started, levels, gold, tanks, bosses, highest, upgrades):
+    def __init__(self, name, started, levels, gold, tanks, bosses, highest, upgrades, planes=False):
         self.name, self.started, self.levels, self.gold = name, started, levels, gold
         self.tanks, self.bosses, self.highest, self.upgrades = tanks, bosses, highest, upgrades
+        self.planes = planes
 
 
 # ---- files ----
@@ -125,6 +126,12 @@ def read_upgrades(parent, known_only=True):
     return {n: k for n, k in found.items() if n in BY_NAME or not known_only}
 
 
+def split_modes(upgrades, planes):
+    """(those for this mode, the rest), as "modes" may have been changed since the save was made."""
+    kept = {n: k for n, k in upgrades.items() if in_mode(BY_NAME[n], planes)}
+    return kept, {n: k for n, k in upgrades.items() if n not in kept}
+
+
 def reseed(rng):
     """Restart the generator from a seed that can be saved, so reloading gives the same luck."""
     seed = rng.getrandbits(64)
@@ -145,7 +152,7 @@ def load(name):
     try:
         root = read(FOLDER, name, "save")
         run = read_run(root.find("run"))
-        level_map, node, lost = read_map(root.find("map"))
+        level_map, node, lost = read_map(root.find("map"), run.planes)
         run.beaten = {n.level.key for n in level_map.nodes if n.beaten}
         return Save(name, datetime.fromisoformat(root.get("started")), root.get("style"),
                     run, level_map, node, lost, root.get("at") == "shop")
@@ -174,7 +181,8 @@ def read_run(e):
         setattr(run, k, kind(e.get(k, "0" if k in NEWER_NUMBERS else None)))
     run.rng = random.Random(int(e.get("seed")))
     run.holding = e.get("holding") == "1"
-    run.owned = read_upgrades(e)
+    run.owned, others = split_modes(read_upgrades(e), run.planes)
+    run.gold += sum(BY_NAME[n]["cost"] * k for n, k in others.items())       # paid back
     run.friendlies = [{"armour": int(f.get("armour"))} for f in e.findall("friendly")][:run.count("friendly") * limit("friendly")]
     run.rmb = e.get("rmb") if e.get("rmb") in run.rmb_options() else "bomb"
     options = run.shift_options()      # saves from before Jump have no "shift"
@@ -182,7 +190,7 @@ def read_run(e):
     options = run.element_options()
     run.element = e.get("element") if e.get("element") in options else next(iter(options), None)
     for o in e.findall("offer"):
-        if o.get("name") in BY_NAME:
+        if o.get("name") in BY_NAME and in_mode(BY_NAME[o.get("name")], run.planes):
             offer = run.offers[int(o.get("slot"))] = Offer(o.get("name"))
             offer.sold = o.get("sold") == "1"
     for a in e.findall("achievement"):
@@ -202,8 +210,9 @@ def write_map(root, level_map, node, lost):
             write_level(item, n.level)
 
 
-def read_map(e):
+def read_map(e, planes):
     level_map = LevelMap.__new__(LevelMap)
+    level_map.planes = bool(planes)
     level_map.rng = random.Random(int(e.get("seed")))
     level_map.nodes, level_map.rings = [], []
     for item in e.findall("node"):
@@ -217,7 +226,7 @@ def read_map(e):
         level_map.rings[position].append(node.uid)
         node.beaten = item.get("beaten") == "1"
         if item.find("level") is not None:
-            node.level = read_level(item.find("level"), node)
+            node.level = read_level(item.find("level"), node, planes)
         elif node.beaten:
             raise ValueError("a beaten level is missing")
     level_map.start = level_map.nodes[0]
@@ -235,13 +244,13 @@ def write_level(parent, level):
         add_upgrades(ET.SubElement(e, "enemy", cell=cell_text(cell), shape=str(shape), boss=str(int(boss))), upgrades)
 
 
-def read_level(e, node):
+def read_level(e, node, planes=False):
     level = Level.__new__(Level)          # rebuilt as it was, not generated again
     level.key, level.position, level.categories = float(e.get("key")), node.position, node.categories
     level.grid = Grid(int(e.get("width")), int(e.get("height")))
     level.grid.walls = {cell_from(c) for c in e.get("walls").split()}
     level.player_cell = cell_from(e.get("player"))
-    level.enemies = [(cell_from(t.get("cell")), int(t.get("shape")), t.get("boss") == "1", read_upgrades(t))
+    level.enemies = [(cell_from(t.get("cell")), int(t.get("shape")), t.get("boss") == "1", split_modes(read_upgrades(t), planes)[0])
                      for t in e.findall("enemy")]
     tanks = [level.player_cell] + [cell for cell, _, _, _ in level.enemies]
     if len(tanks) < 2 or not all(level.grid.is_open(c) for c in tanks):
@@ -254,7 +263,8 @@ def retire(s):
     """Turn a lost run into a Past Save. It can no longer be loaded."""
     levels, tanks, bosses, highest = s.map.totals()
     root = ET.Element("past_save", version=str(VERSION), started=s.started.isoformat(timespec="seconds"),
-                      levels=str(levels), gold=repr(s.run.total_gold), tanks=str(tanks), bosses=str(bosses))
+                      levels=str(levels), gold=repr(s.run.total_gold), tanks=str(tanks), bosses=str(bosses),
+                      planes=str(s.run.planes))
     if highest is not None:
         root.set("highest", str(highest))
     add_upgrades(root, s.run.owned)
@@ -268,6 +278,6 @@ def load_past(name):
         highest = root.get("highest")
         return PastSave(name, datetime.fromisoformat(root.get("started")), int(root.get("levels")),
                         float(root.get("gold")), int(root.get("tanks")), int(root.get("bosses")),
-                        None if highest is None else int(highest), read_upgrades(root, known_only=False))
+                        None if highest is None else int(highest), read_upgrades(root, known_only=False), root.get("planes") == "1")
     except DAMAGED as error:
         raise SaveError(str(error)) from error

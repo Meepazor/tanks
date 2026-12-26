@@ -1,0 +1,12 @@
+{
+  "speed": 150,
+  "bullet_speed": 125,
+  "controls": {
+    "bank": {"name": "Quick bank", "hint": "W, A, S and D pick the way to fly", "turn_degrees": 720},
+    "slip": {"name": "Side-slip", "hint": "W flies, A and D turn, Q and E slide sideways", "turn_degrees": 360, "slide_speed": 100}
+  },
+  "enemy_turn_degrees": 540,
+  "ignores": ["ice", "water"],
+  "unlock_button": true,
+  "words": {"tank": "plane", "driving": "flying", "drives": "flies", "drive": "fly"}
+}

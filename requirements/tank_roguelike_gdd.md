@@ -170,6 +170,27 @@ Player and enemy tanks should have the same basic layout, with upgrades providin
 - Speed is 100% (to be defined during playtesting)
 - The player starts with 3 lives, after losing the last life they lose
 
+### 4.1 Planes mode
+
+A second mode, identical to the main one except that the player and all enemies fly 1930s biplanes instead of driving tanks:
+
+- The player chooses between two kinds of controls in Options, and can change them while paused. Aiming is still with the mouse, and the plane hovers when it isn't told to move
+    - **Quick bank** (the default): W, A, S and D pick the way to fly, and the plane quickly curves round to it
+    - **Side-slip:** W flies the way the plane is facing, A turns it left, D turns it right, and Q and E slide it left and right without turning. S does nothing
+- Planes start with 150% speed and 125% bullet speed, enemies included
+- Planes aren't affected by ice or water. Everything else, including walls, works as it does for tanks
+- Speed levels have **wind** as well as ice: straight lanes across the level that push any plane along at 40% of a plane's starting speed. Arrows show which way. It doesn't push bullets or bombs, and the player never starts in it
+- Defence levels have **clouds** as well as water. A plane inside one is hidden until it shoots (for 1 second) or a plane from the other side comes within 2 tiles
+    - Enemies can't aim at or chase a hidden plane, and the player can't see hidden enemies. The player's own side looks see-through while hidden
+    - Clouds don't stop bullets, so a hidden plane can still be hit
+- Everything on screen that mentions tanks mentions planes instead, including all upgrades
+- Each upgrade says in upgrades.json which modes it is in. Oil Trail is only for tanks
+- Bulldozer works when the plane faces a wall to within 30 degrees, as it is rarely exactly straight
+
+It is unlocked when the player loses a run in which they beat at least one boss from each category (a merged level counts for both of its categories). Until then, the _You lose_ screen hints at this and shows which categories' bosses were beaten. There is also a button on the start menu that unlocks it straight away. Once unlocked it stays unlocked, and the start menu has a _New plane run_ button.
+
+The numbers and words are in planes.json.
+
 ### 5. Basic Combat Controls
 
 - LMB - shoot a bullet
@@ -190,7 +211,7 @@ The start menu also has:
 
 - **Tutorial:** three small levels that teach moving and shooting, bombs, and fighting an enemy that shoots back, then a page about how a run works. Losing restarts that level, and nothing is saved
 - **Controls:** every control, including those unlocked by upgrades
-- **Options:** music volume, sound volume, music on or off, screen shake on or off, and fullscreen. These are remembered
+- **Options:** music volume, sound volume, music on or off, screen shake on or off, fullscreen, and plane controls once planes are unlocked. These are remembered
 
 Controls and Options can also be opened while the game is paused.
 

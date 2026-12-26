@@ -5,13 +5,16 @@ Run:    python main.py
 
 Screen:     F11 or Alt+Enter switches fullscreen, and the game remembers it. Retro pixel is sharpest at 960x720, 1920x1080, 2560x1440 and 3840x2160.
 Music:      M turns it on or off. There are three tunes: menus, combat and bosses.
-Options:    volumes, music, screen shake and fullscreen, from the menu or while paused. They are kept in saves/options.json,
+Options:    volumes, music, screen shake, fullscreen and plane controls, from the menu or while paused. They are kept in saves/options.json,
             which then replaces "volume", "music_volume" and "fullscreen" in settings/settings.json.
 Menu:       play the tutorial, see the controls, start a new run, load or delete a saved one, or look at Past Saves (lost runs)
 Saving:     automatic at the start of each shop and whenever a level is won or a life is lost.
             Quitting at any other time goes back to the last of these. Files are in saves/.
 Flow:       map -> level preview -> shop -> combat -> rewards -> map
             (the first level and replays skip the shop; losing a life goes back to that level's preview)
+Planes:     a second mode, unlocked by losing a run after beating a boss from each category, or with the
+            button on the menu. How planes steer is chosen in Options. The unlock is kept in saves/unlocks.json;
+            delete that file to lock it again
 Map:        click a level, drag to move, wheel to zoom. ? marks a level where two paths
             merge and only one of them has been beaten. Esc in the preview goes back.
 Combat:    WASD move, mouse aim, LMB bullet, RMB bomb/wall/big bullet/decoy/portal,
@@ -28,7 +31,8 @@ settings/
         map_merge_share: share of merged levels
         map_ring_cap: most levels at each Position, times the Position
     tanks.json         colours and shapes
-    upgrades.json      every upgrade: cost, category, requirements, enemy_weight, limits
+    upgrades.json      every upgrade: cost, category, modes, requirements, enemy_weight, limits
+        modes: which modes it is in: "T" tanks only, "P" planes only, "TP" both
         limits: the numbers it uses. {1} in a description shows the first, {2} the second
     bosses.json        the four bosses: names, descriptions and limits (the numbers they use)
         minelayer: seconds between mines, most mines, seconds to arm, trigger distance in tiles, seconds to explode
@@ -43,6 +47,9 @@ settings/
         clear: tiles kept free around where tanks start
         limits: ice - % faster, grip (lower is more slippery)     barrels - blast in tiles, delay between barrels
                 launchers (jump pads) - distance in tiles, seconds in the air
+                wind - push as % of a plane's starting speed
+                clouds - distance planes are seen from in tiles, seconds a plane shows for after shooting
+        planes: an extra feature that is only in Planes mode, with the same settings (and lane_width in tiles, for wind)
         colour, edge: the feature itself
         theme: floor, wall and border colours, tint (how much the background changes, 0 to 1),
                and decal, a small floor pattern drawn with x, with its colour and chance per tile
@@ -50,6 +57,13 @@ settings/
         shake: strength for each event, the most allowed, and how long the strongest takes to settle
         pause: seconds the game holds still     debris: pieces for each event, their speed, size and life
         tracks: distance between marks, how dark they are, and the most kept per fight (0 for none)
+    planes.json        the Planes mode
+        speed, bullet_speed: % of a tank's
+        controls: the two choices in Options, bank (Quick bank) and slip (Side-slip), with their name and hint
+            turn_degrees: how fast the player turns, each second     slide_speed: % of the plane's speed, for Q and E
+        enemy_turn_degrees: the same for how fast enemy planes are drawn turning
+        ignores: level features planes aren't affected by (ice, water, launchers)
+        unlock_button: false hides the button on the menu     words: what is said instead of tank, drive and so on
     achievements.json  names and descriptions
     font.json, sprites.json  pixel font and artwork
 
@@ -58,6 +72,7 @@ python/
     levelmap.py  the branching level map    saves.py  save files and Past Saves
     gfx.py       retro pixel look       toy.py       toy box look (chosen at the start of each run)
     canvas.py    fits the screens to the window's size
+    planes.py    the Planes mode's words and unlock
     terrain.py   places ice, water, barrels and jump pads
     effects.py   shake, debris and tracks   ground.py    draws the floor and keeps it
     bosses.py    the bosses' special moves  tutorial.py  the tutorial's levels and text

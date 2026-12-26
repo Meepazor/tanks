@@ -53,7 +53,7 @@ class Effects:
             d[6] -= dt
         self.debris = [d for d in self.debris if d[6] > 0]
         for t in combat.tanks:
-            if t.away or not t.moving or len(self.tracks) >= EFFECTS["tracks"]["most"]:
+            if t.away or t.plane or not t.moving or len(self.tracks) >= EFFECTS["tracks"]["most"]:
                 continue
             last = self.driven.get(t)
             if last is None or math.dist(last, (t.x, t.y)) >= EFFECTS["tracks"]["gap"]:

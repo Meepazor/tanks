@@ -89,7 +89,7 @@ class Shell:
 
 
 def fire_mortar(combat, tank):
-    foes = combat.foes(tank)
+    foes = combat.visible_foes(tank)
     if not foes:
         return
     target = min(foes, key=lambda t: core.dist(tank, t))
@@ -129,7 +129,7 @@ def ram(combat, tank, dt):
         tank.special -= dt
         if tank.special > 0 or tank.helpless:
             return False
-        targets = [t for t in combat.foes(tank) if core.dist(t, tank) > 1.5 * core.TILE
+        targets = [t for t in combat.visible_foes(tank) if core.dist(t, tank) > 1.5 * core.TILE
                    and combat.grid.line_clear((tank.x, tank.y), (t.x, t.y), tank.half)]
         if not targets:
             return False

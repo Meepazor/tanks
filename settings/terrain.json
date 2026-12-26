@@ -12,10 +12,20 @@
     "kind": "ice",
     "name": "Ice",
     "description": "You slide on it, and every tank moves {1}% faster",
+    "plane_description": "Planes fly over it without being affected",
     "share": 0.2, "share_per_position": 0.01, "most_share": 0.35,
     "patch": [6, 14], "gap": 0, "clear": 0,
     "limits": [25, 2.2],
     "colour": [236, 250, 255], "edge": [120, 196, 224],
+    "planes": {
+      "kind": "wind",
+      "name": "Wind",
+      "description": "Pushes any plane in it the way the arrows go, at {1}% of a plane's starting speed",
+      "share": 0.28, "share_per_position": 0.01, "most_share": 0.45,
+      "lane_width": 2, "gap": 1,
+      "limits": [40],
+      "colour": [36, 110, 160]
+    },
     "theme": {
       "floor": [168, 206, 220], "wall": [20, 122, 156], "border": [14, 226, 237], "tint": 0.22,
       "decal": ["..x..", "x.x.x", ".xxx.", "x.x.x", "..x.."], "decal_colour": [214, 238, 246], "decal_chance": 0.14
@@ -26,10 +36,20 @@
     "kind": "water",
     "name": "Water",
     "description": "Tanks can't drive through it, but bullets fly over it",
+    "plane_description": "Planes and bullets fly over it",
     "share": 0.1, "share_per_position": 0.005, "most_share": 0.18,
     "patch": [4, 9], "gap": 0, "clear": 1,
     "limits": [],
     "colour": [64, 146, 204], "edge": [28, 92, 148],
+    "planes": {
+      "kind": "clouds",
+      "name": "Cloud",
+      "description": "Hides any plane inside, until it shoots or one from the other side comes within {1} tiles",
+      "share": 0.16, "share_per_position": 0.005, "most_share": 0.24,
+      "patch": [5, 11], "gap": 1, "clear": 1,
+      "limits": [2, 1],
+      "colour": [250, 252, 255], "edge": [186, 204, 222]
+    },
     "theme": {
       "floor": [160, 196, 128], "wall": [44, 104, 62], "border": [28, 230, 91], "tint": 0.2,
       "decal": ["x...x", ".x.x.", ".x.x."], "decal_colour": [106, 158, 82], "decal_chance": 0.3

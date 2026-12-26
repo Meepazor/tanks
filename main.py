@@ -17,6 +17,7 @@ from python.core import CFG, TILE, Combat, centre
 from python.effects import Effects
 from python.levelmap import LevelMap
 from python.options import Options
+from python.planes import PLANES, Unlocks, reword
 from python.toy import ToyStyle
 from python.tutorial import RUN_NOTES, STAGES, Stage
 from python.upgrades import (ACHIEVEMENTS, BY_NAME, CATEGORY_NAMES, REPAIRS, UPGRADES, Run, cats, describe, limit,
@@ -28,18 +29,22 @@ W, H = 960, 720                        # the layout every screen uses; see canva
 WHITE, BLACK = (246, 246, 246), (24, 20, 37)
 ACHIEVEMENT_NAMES = {a["internal_name"]: a["name"] for a in ACHIEVEMENTS}
 RING_GAP, NODE_SIZE = 120, 24          # map distances before zooming
-SAVES_PER_PAGE, PAST_PER_PAGE = 6, 9
+SAVES_PER_PAGE, PAST_PER_PAGE = 5, 9
 MENU_STATES = ("menu", "past", "past_detail", "style", "options", "controls", "learned")
 CONTROLS = (
     ("In combat", (("Move", "W A S D"), ("Aim", "Mouse"), ("Shoot", "Left click"),
                    ("Bomb, or what you picked in the Shop", "Right click"),
                    ("Shield (Front Shield or Full Shield)", "Space"),
                    ("Dash, Jump, Grapple, Tunnel or Afterimage", "Shift"),
-                   ("Push a wall (Bulldozer)", "Drive into it"), ("Pause", "Esc"))),
+                   ("Push a wall (Bulldozer)", "Move into it"), ("Pause", "Esc"))),
     ("On the map", (("Choose a level", "Left click"), ("Move around", "Drag"), ("Zoom", "Mouse wheel"))),
     ("Anywhere", (("Continue", "Enter"), ("Go back", "Esc"), ("Music on or off", "M"),
                   ("Fullscreen on or off", "F11 or Alt+Enter"))),
 )
+PLANE_MOVES = {                        # for each choice in the options
+    "bank": (("Planes: fly", "W A S D"),),
+    "slip": (("Planes: fly forward, turn left, turn right", "W, A, D"), ("Planes: slide left or right", "Q or E")),
+}
 OWNED_PER_PAGE = 21                    # upgrades listed in the shop: 7 rows of 3
 
 
@@ -68,7 +73,7 @@ class Game:
         pygame.mixer.pre_init(22050, -16, 1, 256)
         pygame.init()
         pygame.display.set_caption("Tank Roguelike")
-        self.options = Options()
+        self.options, self.unlocks = Options(), Unlocks()
         self.fullscreen, self.window_size = self.options.fullscreen, CFG["window"]
         self.open_window()
         self.styles = [gfx.PixelStyle(ART), ToyStyle(ART)]
@@ -119,6 +124,11 @@ class Game:
         self.options.shake = not self.options.shake
         self.options.save()
 
+    def change_plane_controls(self):
+        names = list(PLANES["controls"])
+        self.options.plane_controls = names[(names.index(self.options.plane_controls) + 1) % len(names)]
+        self.options.save()
+
     def change_volume(self, name, step):
         """In steps of 10%."""
         setattr(self.options, name, max(0, min(10, round(getattr(self.options, name) * 10) + step)) / 10)
@@ -155,6 +165,18 @@ class Game:
 
     # ---- look ----
     @property
+    def flying(self):
+        """Is this screen about a run in the Planes mode?"""
+        if self.state == "past_detail":
+            return self.past_shown.planes
+        if self.state in MENU_STATES and self.state != "style" and self.back != "paused":
+            return False
+        return self.state not in ("menu", "past", "learned") and bool(self.run_state.planes)
+
+    def say(self, message):
+        return reword(message) if self.flying else message
+
+    @property
     def ui(self):
         return self.style.ui
 
@@ -173,7 +195,7 @@ class Game:
         self.saved = saves.list_saves()
         self.page = max(0, min(page, (len(self.saved) - 1) // SAVES_PER_PAGE))
         self.confirm = None               # (name, is it a Past Save) while asking about a delete
-        self.tutorial = None
+        self.tutorial, self.back = None, "menu"
         self.state = "menu"
 
     def open_past(self, page=0):
@@ -225,11 +247,15 @@ class Game:
             self.open_map()
 
     # ---- run flow ----
-    def new_run(self):
+    def unlock_planes(self):
+        self.unlocks.unlock_planes()
+
+    def new_run(self, planes=False):
         self.started = datetime.now()
         self.save_name, self.save_failed = saves.new_name(self.started), False
         self.run_state = Run(CFG["player_lives"], gold=CFG["starting_gold"])
-        self.map = LevelMap(self.run_state.enemy_budget)
+        self.run_state.planes = int(planes)
+        self.map = LevelMap(self.run_state.enemy_budget, planes=planes)
         self.lost = None                  # the level that must be retried after losing a life
         self.map_zoom = 1.0
         self.select(self.map.start)
@@ -300,6 +326,11 @@ class Game:
         else:
             run.lives -= 1
             self.lost = self.node
+            if run.lives <= 0:
+                self.bossed = self.map.boss_categories()
+                self.unlocked_now = len(self.bossed) == len(CATEGORY_NAMES) and not self.unlocks.planes
+                if self.unlocked_now:
+                    self.unlock_planes()
             if run.lives <= 0:            # before You Lose is shown, so closing the game cannot undo it
                 try:
                     saves.retire(self.as_save())
@@ -504,6 +535,11 @@ class Game:
             return
         keys = pygame.key.get_pressed()
         move = (keys[pygame.K_d] - keys[pygame.K_a], keys[pygame.K_s] - keys[pygame.K_w])
+        if self.combat.planes:
+            self.combat.controls = self.options.plane_controls
+            self.combat.side = keys[pygame.K_e] - keys[pygame.K_q]
+            if self.combat.controls == "slip":       # S does nothing
+                move = move[0], -keys[pygame.K_w]
         self.combat.update(dt, move, self.world_point(pygame.mouse.get_pos()))
         for name, x, y in self.combat.events:
             self.audio.play(name)
@@ -513,7 +549,7 @@ class Game:
             self.tutorial.update()
         self.track_timer -= dt
         if self.track_timer <= 0 and any(t.moving for t in self.combat.tanks):
-            self.audio.play("track")
+            self.audio.play("engine" if self.combat.planes else "track")
             self.track_timer = 0.14
         self.effects.update(dt, self.combat)
         if self.combat.result:
@@ -525,7 +561,7 @@ class Game:
 
     # ---- drawing helpers ----
     def text(self, message, pos, font=None, colour=WHITE, centred=False, shadow=False):
-        font = font or self.font
+        font, message = font or self.font, self.say(message)
         x, y = pos
         if centred:
             w, h = font.size(message)
@@ -576,6 +612,7 @@ class Game:
         boss = next((t for t in self.combat.enemies if t.kind and t.alive), None)
         if boss:
             message = f"{bosses.BY_NAME[boss.kind]['name']}: {boss.armour + 1} hit" + ("s" if boss.armour else "")
+            message = self.say(message)
             self.text(message, (W - 12 - self.small.size(message)[0], 11), self.small, (255, 130, 210), shadow=True)
         self.draw_world((6, 40, W - 12, H - 76))
         p, parts = self.combat.player, []
@@ -662,7 +699,8 @@ class Game:
     def draw_map_tooltip(self, node):
         lines = [(f"Position {node.position}" + self.boss_title(node), self.ui["gold"]),
                  (theme_name(node.categories), WHITE)]
-        lines += [(f["name"], f["theme"]["border"]) for f in terrain.features(node.categories)]
+        lines += [((f.get("planes", f) if self.flying else f)["name"], f["theme"]["border"])
+                  for f in terrain.features(node.categories)]
         if not node.level:
             lines.append(("Locked: beat the other level leading here", WHITE))
         else:
@@ -696,11 +734,10 @@ class Game:
         shown = self.combat.originals[:12]
         row_height = min(96, 196 // max(1, (len(shown) + 2) // 3))
         for i, t in enumerate(shown):
-            x, y = 12 + (i % 3) * 316, 456 + (i // 3) * row_height
-            self.canvas.fill(self.ui["card"], (x, y, 30, 30))
-            self.style.tank_icon(self.canvas, gfx.look_of(ART, t), x + 15, y + 15)
+            x, y = 14 + (i % 3) * 316, 462 + (i // 3) * row_height
+            self.style.tank_icon(self.canvas, gfx.look_of(ART, t), x + 15, y + 15, plane=t.plane)
             if t.boss:                # gold frame marks the boss
-                self.canvas.frame(self.ui["gold"], (x - 3, y - 3, 36, 36), 3)
+                self.canvas.frame(self.ui["gold"], (x - 7, y - 7, 44, 44), 3)
             ups = ", ".join(BY_NAME[n]["name"] + (f" x{k}" if k > 1 else "") for n, k in t.ups.items())
             name = bosses.BY_NAME[t.kind]["name"] if t.kind else "Enemy tank"
             lines = self.wrap((f"{name} boss - " if t.kind else "") + (ups or "No upgrades"), self.small, 268)
@@ -732,11 +769,18 @@ class Game:
                 "Extra enemy tank" if t.extra else bosses.BY_NAME[t.kind]["name"] if t.kind else "Enemy tank"
             self.hovers.append(((wx + t.x * scale - r, wy + t.y * scale - r, r * 2, r * 2), name, t.ups, self.about_boss(t)))
         for feature in terrain.features(self.level.categories):       # and so do the level's own features
-            for c in self.combat.terrain[feature["kind"]]:
+            sky = feature.get("planes")
+            tiles = [(c, sky) for c in self.combat.sky[sky["kind"]]] if sky else []
+            for c, feature in tiles + [(c, feature) for c in self.combat.terrain[feature["kind"]]]:
                 x, y = centre(c)
                 self.hovers.append(((wx + (x - TILE / 2) * scale, wy + (y - TILE / 2) * scale, TILE * scale, TILE * scale),
-                                    feature["name"], {}, describe(feature)))
+                                    feature["name"], {}, self.about_feature(feature)))
         self.draw_tooltip()
+
+    def about_feature(self, feature):
+        if self.flying and "plane_description" in feature:
+            feature = feature | {"description": feature["plane_description"]}
+        return describe(feature)
 
     def about_boss(self, tank):
         if not tank.kind:
@@ -782,7 +826,7 @@ class Game:
 
     def wrap(self, message, font, width):
         lines = [""]
-        for word in message.split():
+        for word in self.say(message).split():
             trial = (lines[-1] + " " + word).strip()
             if lines[-1] and font.size(trial)[0] > width:
                 lines.append(word)
@@ -894,17 +938,17 @@ class Game:
         self.text("Tank Roguelike", (W / 2, 80), self.big, ui["gold"], centred=True, shadow=True)
         self.button((80, 140, 152, 48), "New run", self.new_run)
         self.button((242, 140, 152, 48), "Past Saves", self.open_past)
-        self.text("Saved runs", (80, 218), self.title, ui["muted"])
+        self.text("Saved runs", (80, 270), self.title, ui["muted"])
         if not self.saved:
-            self.text("No saved runs yet. If you're new, try the Tutorial first", (W / 2, 300), centred=True, colour=ui["muted"])
+            self.text("No saved runs yet. If you're new, try the Tutorial first", (W / 2, 350), centred=True, colour=ui["muted"])
         first = self.page * SAVES_PER_PAGE
         for i, (name, save) in enumerate(self.saved[first:first + SAVES_PER_PAGE]):
-            y = 246 + i * 68
+            y = 298 + i * 68
             self.panel((80, y, W - 160, 58))
             if save:
                 run = save.run
                 self.text(when(save.started), (98, y + 11), self.title)
-                self.text(f"Lives {run.lives}   Gold {run.gold:g}   Levels beaten {run.levels_completed}",
+                self.text(("Planes   " if run.planes else "") + f"Lives {run.lives}   Gold {run.gold:g}   Levels beaten {run.levels_completed}",
                           (98, y + 34), self.small, ui["muted"])
                 self.button((W - 312, y + 12, 104, 34), "Load", lambda name=name: self.load_run(name))
             else:
@@ -915,6 +959,10 @@ class Game:
         self.button((404, 140, 152, 48), "Tutorial", self.start_tutorial)
         self.button((566, 140, 152, 48), "Controls", lambda: self.open_screen("controls"))
         self.button((728, 140, 152, 48), "Options", lambda: self.open_screen("options"))
+        if self.unlocks.planes:
+            self.button((80, 200, 314, 48), "New plane run", lambda: self.new_run(planes=True))
+        elif PLANES["unlock_button"]:
+            self.button((80, 200, 314, 48), "Unlock planes", self.unlock_planes)
         self.draw_confirm()
 
     def draw_past(self):
@@ -931,6 +979,8 @@ class Game:
                 self.text(when(past.started), (x, y + 32), self.title, ui["gold"], centred=True)
                 self.text(f"Levels beaten: {past.levels}", (x, y + 74), centred=True)
                 self.text(f"Highest Position: {self.highest(past)}", (x, y + 102), centred=True)
+                if past.planes:
+                    self.text("Planes", (x, y + 130), centred=True, colour=ui["muted"])
                 self.buttons.append((rect, lambda past=past: self.show_past(past)))
             else:
                 self.text(name, (x, y + 32), self.small, centred=True)
@@ -983,10 +1033,20 @@ class Game:
             colour = mix(colour, theme["border"], theme["tint"] / len(looks))
         return colour
 
+    def unlock_hint(self):
+        """The last lines of the You Lose screen, until there is nothing left to unlock."""
+        if self.unlocked_now:
+            return ["", "You unlocked Planes!", "Choose New plane run on the menu to try them"]
+        if self.unlocks.planes:
+            return []
+        found = ", ".join(CATEGORY_NAMES[c] for c in self.bossed) or "none yet"
+        return ["", "Beat a boss from every path in one run to unlock something", f"Bosses beaten in this run: {found}"]
+
     def draw_options(self):
         ui, options = self.ui, self.options
         self.text("Options", (W / 2, 80), self.big, ui["gold"], centred=True, shadow=True)
-        self.panel((180, 150, W - 360, 402))
+        planes = self.unlocks.planes or self.flying
+        self.panel((180, 150, W - 360, 402 + 72 * planes))
         for i, (label, name) in enumerate((("Music volume", "music"), ("Sound volume", "sound"))):
             y, value = 180 + i * 72, getattr(options, name)
             self.text(label, (214, y + 12))
@@ -999,21 +1059,32 @@ class Game:
             y = 324 + i * 72
             self.text(label, (214, y + 12))
             self.button((520, y, 196, 42), "On" if on else "Off", action)
-        self.button((180, 576, 130, 40), "Back", self.leave_screen)
+        if planes:
+            chosen = PLANES["controls"][options.plane_controls]
+            self.text("Plane controls", (214, 552))
+            self.text(chosen["hint"], (214, 592), self.small, ui["muted"])
+            self.button((520, 540, 196, 42), chosen["name"], self.change_plane_controls)
+        self.button((180, 576 + 72 * planes, 130, 40), "Back", self.leave_screen)
 
     def draw_controls(self):
         ui, y = self.ui, 92
         self.text("Controls", (W / 2, 50), self.big, ui["gold"], centred=True, shadow=True)
         self.panel((80, y, W - 160, 546))
-        y += 16
+        y += 8
         for heading, rows in CONTROLS:
             self.text(heading, (106, y), self.title, ui["gold"])
             y += 28
+            if rows[0][0] == "Move":
+                flying = PLANE_MOVES[self.options.plane_controls]
+                if self.flying:
+                    rows = (*flying, *rows[1:])
+                elif self.unlocks.planes and self.back != "paused":
+                    rows = (rows[0], *flying, *rows[1:])
             for action, key in rows:
                 self.text(action, (126, y), self.body)
                 self.text(key, (W - 106 - self.body.size(key)[0], y), self.body, ui["gold"])
-                y += 27
-            y += 10
+                y += 25
+            y += 4
         self.button((80, H - 62, 130, 40), "Back", self.leave_screen)
 
     def draw_learned(self):
@@ -1037,7 +1108,7 @@ class Game:
             rect = (110 + i * 390, 220, 350, 300)
             self.panel(rect, style.ui["background"])
             for j, look in enumerate((ART["player"], ART["enemy_colours"][0])):
-                style.tank_icon(self.canvas, look, rect[0] + 115 + j * 120, 330, 4)
+                style.tank_icon(self.canvas, look, rect[0] + 115 + j * 120, 330, 4, self.run_state.planes)
             self.text(style.name, (rect[0] + 175, 440), self.title, centred=True, shadow=True)
             self.text(f"Click or press {i + 1}", (rect[0] + 175, 480), self.small, style.ui["muted"], centred=True)
             self.buttons.append((rect, lambda style=style: self.choose_style(style)))
@@ -1091,7 +1162,8 @@ class Game:
             elif self.state == "over":
                 taken = [upgrade_label(n, k) for n, k in run.owned.items() if k]
                 lines = [f"Levels beaten: {run.levels_completed}", f"Total gold earned: {run.total_gold:g}G"]
-                self.overlay("You lose", lines + textwrap.wrap(", ".join(taken), 50)[:8], "Enter: menu")
+                lines += textwrap.wrap(", ".join(taken), 50)[:8]
+                self.overlay("You lose", lines + self.unlock_hint(), "Enter: menu")
         if self.save_failed and self.state not in MENU_STATES:
             message = "Could not save"
             self.text(message, (W - 12 - self.small.size(message)[0], 12), self.small, (255, 90, 100), shadow=True)

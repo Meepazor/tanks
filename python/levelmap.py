@@ -25,8 +25,9 @@ class Node:
 
 
 class LevelMap:
-    def __init__(self, budget=0, seed=None):
+    def __init__(self, budget=0, seed=None, planes=False):
         self.rng = random.Random(seed)
+        self.planes = planes           # enemies only get upgrades that are for this mode
         self.nodes = []                # a node's uid is its index here
         self.rings = []                # uids in order around the circle, one list per Position
         self.start = self.add(0, 0.0, [])
@@ -92,7 +93,7 @@ class LevelMap:
     # ---- playing ----
     def reveal(self, node, budget):
         """Create the level: its walls, enemies and their upgrades are fixed from now on."""
-        node.level = Level(node.position, budget, node.categories, self.rng.random())
+        node.level = Level(node.position, budget, node.categories, self.rng.random(), self.planes)
 
     def new_walls(self, node):
         """Scout: lay the level out again with the same enemies."""
@@ -124,6 +125,10 @@ class LevelMap:
         return (len(beaten), sum(len(n.level.enemies) for n in beaten),
                 sum(boss for n in beaten for _, _, boss, _ in n.level.enemies),
                 max((n.position for n in beaten), default=None))
+
+    def boss_categories(self):
+        """The categories of every boss level that has been beaten."""
+        return "".join(c for c in CATEGORIES if any(n.beaten and n.boss and c in n.categories for n in self.nodes))
 
     def visible(self):
         return [n for n in self.nodes if n.level or self.locked(n)]

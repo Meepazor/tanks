@@ -5,8 +5,9 @@ import pygame
 
 from . import terrain
 from .core import CFG, FROST_CELL, TILE
-from .gfx import (EARTH, ELEMENT_COLOURS, PAD_COLOURS, PORTAL_COLOURS, SHELL_COLOUR, boss_marks, charge_path, look_of,
-                  open_sides, shade, shell_at, track_bars, track_colour, zigzag)
+from .gfx import (EARTH, ELEMENT_COLOURS, GUN_COLOUR, PAD_COLOURS, PORTAL_COLOURS, SHELL_COLOUR, boss_marks, charge_path,
+                  drawn_tanks, faded, lane_floor, look_of, open_sides, shade, shadow_of, shell_at, track_bars,
+                  track_colour, wind_marks, zigzag)
 from .ground import Ground
 
 INK = (38, 40, 52)
@@ -101,8 +102,8 @@ class ToyStyle:
         pygame.draw.polygon(canvas.surface, colour, outline)
         pygame.draw.aalines(canvas.surface, colour, True, outline)
 
-    def tank_icon(self, canvas, look, x, y, zoom=2):
-        for img in self.tank_images(look, round(14 * zoom * canvas.scale), -math.pi / 2, -math.pi / 2):
+    def tank_icon(self, canvas, look, x, y, zoom=2, plane=False):
+        for img in self.tank_images(look, round(14 * zoom * canvas.scale), -math.pi / 2, -math.pi / 2, plane):
             canvas.blit_centred(img, x, y)
 
     def map_node(self, canvas, x, y, r, first, second, border):
@@ -128,10 +129,11 @@ class ToyStyle:
         canvas.surface.blit(self.cache[key], (round(x) - r, round(y) - r))
 
     # ---- tanks ----
-    def tank_images(self, look, size, heading, aim):
-        """Hull and turret, each drawn large once, then turned and shrunk smoothly."""
+    def tank_images(self, look, size, heading, aim, plane=False):
+        """Hull and turret, or a biplane and its gun, each drawn large once, then turned and shrunk smoothly."""
         images = []
-        for part, angle in (("hull", heading), ("turret", aim)):
+        body, gun = ("plane", "gun") if plane else ("hull", "turret")
+        for part, angle in ((body, heading), (gun, aim)):
             step = round(angle / (math.tau / 72)) % 72
             key = (part, tuple(look["body"]), size, step)
             if key not in self.cache:
@@ -167,6 +169,30 @@ class ToyStyle:
             box(shade(body, -0.25), 7, 17, 82, 62, 21)
             box(body, 7, 17, 82, 52, 21)
             box(high, 16, 21, 60, 12, 6)
+        elif part == "plane":
+            dark = shade(body, -0.3)
+            rect(INK, 14, 44, 24, 56, 9)             # tail
+            rect(dark, 18, 48, 16, 48, 6)
+            rect(INK, 50, 10, 34, 124, 11)           # lower wing, a little further back
+            rect(dark, 54, 14, 26, 116, 8)
+            rect(INK, 18, 58, 100, 28, 13)           # body
+            rect(body, 22, 62, 92, 20, 9)
+            rect(track, 108, 59, 13, 26, 6)          # engine
+            rect(INK, 72, 6, 36, 132, 12)            # upper wing
+            rect(body, 76, 10, 28, 124, 9)
+            rect(high, 94, 14, 6, 116, 3)
+            for y in (32, 112):                      # markings
+                disc((255, 255, 255), 87, y, 10)
+                disc(dark, 87, y, 5)
+            rect(INK, 122, 38, 7, 68, 3)             # propeller
+            rect(look["track_light"], 124, 41, 3, 62, 1)
+            disc(high, 124, 72, 6)
+        elif part == "gun":
+            rect(INK, 58, 65, 58, 14, 6)
+            rect(GUN_COLOUR, 60, 69, 52, 6, 3)
+            disc(INK, 58, 72, 15)
+            disc(track, 58, 72, 11)
+            disc(high, 58, 72, 6)
         else:
             rect(INK, 72, 60, 68, 24, 8)
             rect(shade(body, -0.15), 72, 64, 64, 16, 5)
@@ -253,16 +279,40 @@ class ToyStyle:
         floor = terrain.theme_at(combat.themes, c, combat.grid.w)["floor"]
         surf.blit(self.smooth((kind, t, sides, tuple(floor)), (t, t), floor, paint), (c[0] * t, c[1] * t))
 
+    def cloud(self, surf, combat, c, floor):
+        """One tile of cloud, puffy along the edges of its patch."""
+        t, look, sides = self.tile, terrain.SKY["clouds"], open_sides(combat.sky["clouds"], c)
+        left, right, top, bottom = sides
+
+        def paint(big):
+            size = t * 2
+            r = size * 0.18
+            for colour, lift in ((look["edge"], 0), (look["colour"], size * 0.05 * bottom)):
+                x0, x1, y0, y1 = left * r, size - right * r, top * r, size - bottom * r - lift
+                pygame.draw.rect(big, colour, (round(x0), round(y0), round(x1 - x0), round(y1 - y0)))
+                for i in (0.2, 0.5, 0.8):
+                    along_x, along_y = x0 + (x1 - x0) * i, y0 + (y1 - y0) * i
+                    for shown, x, y in ((left, x0, along_y), (right, x1, along_y), (top, along_x, y0), (bottom, along_x, y1)):
+                        if shown:
+                            pygame.draw.circle(big, colour, (round(x), round(y)), round(r))
+            for x, y in ((0.3, 0.42), (0.62, 0.68)):         # soft curls
+                pygame.draw.arc(big, look["edge"], (x * size, y * size, 0.24 * size, 0.18 * size), 0.3, math.pi, max(2, round(t / 14)))
+
+        surf.blit(self.smooth(("cloud", t, sides, tuple(floor)), (t, t), floor, paint), (c[0] * t, c[1] * t))
+
     def paint_ground(self, surf, combat, cells, walls):
         t = self.tile
         for x, y in cells:
             theme = terrain.theme_at(combat.themes, (x, y), combat.grid.w)
-            surf.fill(shade(theme["floor"], 0.1) if (x + y) % 2 else theme["floor"], (x * t, y * t, t, t))
+            floor = lane_floor(combat, (x, y), theme["floor"])
+            surf.fill(shade(floor, 0.1) if (x + y) % 2 else floor, (x * t, y * t, t, t))
             for px, py in terrain.decal_at(theme, (x, y)):
                 self.disc(surf, theme["decal_colour"], (x + px / 16) * t, (y + py / 16) * t, t / 28)
             for kind in ("ice", "water"):
                 if (x, y) in combat.terrain[kind]:
                     self.patch(surf, combat, kind, (x, y))
+            if (x, y) in combat.sky["clouds"]:
+                self.cloud(surf, combat, (x, y), theme["floor"])
             if (x, y) in combat.terrain["launchers"]:
                 look = terrain.KINDS["launchers"]
                 for r, colour in ((0.45, INK), (0.42, look["edge"]), (0.33, look["colour"]), (0.22, look["edge"]),
@@ -288,6 +338,8 @@ class ToyStyle:
     def draw_world(self, w, combat, effects, laser):
         grid, d = combat.grid, self.tile / TILE      # d is screen pixels per game unit
         w.blit(self.ground.get(w.get_size(), self.tile, combat, effects.tracks), (0, 0))
+        for a, b in wind_marks(combat):
+            pygame.draw.line(w, terrain.SKY["wind"]["colour"], [v * d for v in a], [v * d for v in b], max(1, round(2.2 * d)))
         pushed = {s.cell for s in combat.slides}
         for c, city in sorted(grid.temp.items()):
             if c in combat.barrels:
@@ -350,7 +402,7 @@ class ToyStyle:
             self.block(w, s.place, wall if s.kind == "wall" else
                        self.art["toy_city_wall" if s.kind else "toy_temp_wall"])
 
-        for tank in combat.tanks:                # soft shadows under every tank
+        for tank in drawn_tanks(combat):         # soft shadows under every tank
             if tank.under > 0:           # only a mound of earth shows
                 dot(shade(EARTH, -0.5), tank.x, tank.y, 18)
                 dot(EARTH, tank.x, tank.y, 16)
@@ -363,7 +415,7 @@ class ToyStyle:
                         dot(colour, tank.x - math.cos(tank.heading) * back - math.sin(tank.heading) * side,
                             tank.y - math.sin(tank.heading) * back + math.cos(tank.heading) * side, 3.5 - back / 18)
             dot((0, 0, 0, 55), tank.x + 3, tank.y + 5, tank.r * 1.05)
-        for tank in sorted(combat.tanks, key=lambda t: t.flight is not None):    # jumping tanks on top
+        for tank in drawn_tanks(combat):
             if tank.under > 0:
                 continue
             if tank.hook:
@@ -373,8 +425,11 @@ class ToyStyle:
                         tank.y + (tank.hook[1] - tank.y) * i * 5 / gap, 2)
             up = tank.height             # a jumping tank is drawn larger, above its shadow
             size, y = max(8, round(tank.size * (1 + 0.3 * up) * d)), tank.y - 20 * up
-            for img in self.tank_images(look_of(self.art, tank), size, tank.heading, tank.aim):
-                w.blit(img, (round(tank.x * d - img.get_width() / 2), round(y * d - img.get_height() / 2)))
+            for i, img in enumerate(self.tank_images(look_of(self.art, tank), size, tank.heading, tank.aim, tank.plane)):
+                if tank.plane and i == 0:
+                    w.blit(faded(shadow_of(img), tank), (round((tank.x + 6) * d - img.get_width() / 2),
+                                            round((tank.y + 12) * d - img.get_height() / 2)))
+                w.blit(faded(img, tank), (round(tank.x * d - img.get_width() / 2), round(y * d - img.get_height() / 2)))
             for mark in boss_marks(tank):
                 dot(*mark)
             for i in range(min(tank.armour, 3)):
@@ -391,7 +446,7 @@ class ToyStyle:
             dot(CFG["bullet_colour"], b.x, b.y, b.r)
             dot((245, 248, 255), b.x - b.r * 0.3, b.y - b.r * 0.3, b.r * 0.35)
 
-        for tank in combat.tanks:
+        for tank in drawn_tanks(combat):
             r, y = tank.r + 10, tank.y - 20 * tank.height
             if tank.shield == "front":
                 self.arc(w, (120, 220, 255, 230), tank.x * d, y * d, r * d, tank.aim, 6 * d)
