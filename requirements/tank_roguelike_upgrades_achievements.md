@@ -45,7 +45,7 @@ Below is a table of the possible upgrades:
 |11|Friendly Fire Defence|Your bullets no longer destroy your tank, but can destroy your armor/shields.|D|6G||
 |12|Friendly Fire Immunity|Your bullets no longer destroy your tank, armor or shields|D|6G|11|
 |13|Friendly Bomb Immunity|Your bombs no longer destroy your tank, armor or shields|D|6G|12|
-|14|Temporary Wall|Instead of bombs your RMB button now shoots a temporary wall that dies when a bullet hits it, once per round|D|6G||
+|14|Temporary Wall|Instead of bombs your RMB button builds a wall until it hits something, once per round. Bullets destroy parts they hit|D|6G||
 |15|Tank Engineering|You can shoot an additional temporary wall each round that dies when a bullet hits it|DR|3G|14|
 |16|City Builder|Your temporary wall can only be destroyed by bombs|D|6G|14|
 |17|Bigger Bombs|Your bombs are 10% bigger and have a 10% bigger radius|AR|4G||
@@ -81,6 +81,17 @@ Below is a table of the possible upgrades:
 |47|Extra Life|Get an additional life|DFR|8G||
 |48|Laser Sight|Shows your shots' paths, including bounces|UF|8G||
 |49|Hold|Keep the rest of this Shop for the next one (single use)|UFR|0G||
+|50|Jump|Press Shift once per round to leap 2 tiles the way you're moving, over walls, bombs and bullets|S|5G||
+|51|Extra Springs|You can jump an additional time each round|SR|3G|50|
+|52|Heavy Landing|Landing a jump destroys nearby bullets and stuns nearby enemies for 1 second|SA|5G|50|
+|53|Grapple|Press Shift once per round to pull yourself quickly to the wall you're aiming at|SF|4G||
+|54|Wrap Around|Drive off one edge of the level to appear at the opposite edge|SF|6G||
+|55|Oil Trail|You leave a trail of oil that lasts 3 seconds. Enemies driving over it move at half speed|SU|5G||
+|56|Reactive Armor|When your armor takes a hit, nearby bullets are destroyed and you can't be hurt for 1 second|D|5G|7|
+|57|Decoy|Instead of bombs your RMB button now places a fake tank that enemies shoot at until it's hit, once per round|DF|5G||
+|58|Remote Detonator|When you have no bombs left to place, RMB explodes your oldest one|AF|4G||
+|59|Bounty|One enemy is marked in gold each round. If it's the first one destroyed, earn 2G|UF|4G||
+|60|Long Throw|Your bombs are placed 10% further away from you|AR|3G||
 |Categories are defined as:||||||
 
 - B = Basic
@@ -108,7 +119,9 @@ Specific notes on upgrades:
 - 9 - Taking 9 replaces 8's effect
 - 10 - Taking 10 does allow you to use 8/9 later, but you can't have both active
 - 14 - Temporary walls are limited per round, not by how many are standing
-- 14/21 - While you have an RMB effect, upgrades to the others can be taken but don't affect them unless it references your "alternate shot" generally + the player can pick what the RMB does within the Shop stage
+- 14 - The wall is built along the tank's aim, from just in front of the tank to the first wall, tank, bomb or edge of the level. Each tile of it is destroyed separately
+- 16 - As bullets can't destroy these walls, a wall that would leave an enemy the player can't reach stops early to leave a gap
+- 14/21/57 - While you have an RMB effect, upgrades to the others can be taken but don't affect them unless it references your "alternate shot" generally + the player can pick what the RMB does within the Shop stage
 - 21 - The bullet is 150% the size, 50% the speed and cannot be destroyed by other bullets.
 - 25 - Armor, other bullets, bombs, temp walls and shields can only take one rubber bullet before being destroyed
 - 28 - Including temp walls
@@ -123,3 +136,13 @@ Specific notes on upgrades:
 - 47 - You cannot sell this upgrade
 - 49 - You cannot sell this upgrade. It is used up after one Shop, each new purchase costs 1G more, and it does not count towards category odds
 - 40 - Enemies drop bombs when their target is close, and use temporary walls when a bullet is heading at them
+- 42/50/53 - If the player has more than one Shift effect, they can pick what Shift does within the Shop stage
+- 50 - A tank in the air can't be hit, but can aim and not shoot + if the landing spot is blocked the jump gets shorter, and if there is nowhere to land it isn't used up + a tank that isn't moving jumps the way it is facing + enemies jump to dodge bullets
+- 52/56 - Nearby means within 1.5 tiles (defined in settings.json), and includes the tank's own bullets
+- 52 - A stunned tank can't move, aim or shoot. Enemies with this can stun the player and their friendly tanks
+- 53 - The edge of the level counts as a wall + the pull stops early if a tank is in the way + the player can shoot while being pulled
+- 54 - The player must push against the edge for a moment (defined in settings.json), so driving along it is safe + nothing happens if the opposite side is blocked
+- 55 - Oil only slows tanks on the other side + several patches at once don't slow more than one
+- 57 - Enemies that can see the decoy shoot at it over any other target + the player's own shots and bombs also destroy it + it doesn't count as a friendly tank
+- 59 - It doesn't matter what destroys the marked enemy + like other rewards it is only earned the first time a level is beaten, so no enemy is marked in replays
+- 60 - The distance is measured from the edge of the tank, and bombs still stop at walls

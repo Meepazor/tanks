@@ -83,6 +83,8 @@ def tank_part(part, look, pixels, angle):
 
 
 def look_of(art, tank):
+    if tank.decoy:
+        return art["decoy"]
     if tank.team == 0:
         return art["player" if tank.player else "friendly"]
     colours = art["enemy_colours"]           # first enemy red, second yellow, and so on
@@ -171,6 +173,10 @@ class PixelStyle:
     def draw_tank(self, surf, tank):
         x, y = round(tank.x / self.U), round(tank.y / self.U)
         pixels = max(8, round(tank.size / self.U))
+        if tank.flight:                  # shadow on the ground, tank larger and above it
+            pygame.draw.circle(surf, (120, 100, 84), (x, y), pixels // 2 - 1)
+            y -= round(tank.height * 10)
+            pixels += round(tank.height * 5)
         for part, angle in (("hull", tank.heading), ("turret", tank.aim)):
             img = tank_part(part, look_of(self.art, tank), pixels, angle)
             surf.blit(img, (x - img.get_width() // 2, y - img.get_height() // 2))
@@ -181,6 +187,11 @@ class PixelStyle:
             arc = tank.aim if tank.shield == "front" else None
             pixel_ring(surf, (100, 220, 255), x, y, r, arc, gap=1)
             pixel_ring(surf, (244, 244, 244), x, y, r + 1, arc, gap=4)
+        if tank.protect > 0 and tank.ups.get("reactive_armor"):
+            pixel_ring(surf, (255, 220, 80), x, y, pixels * 0.5 + 5, gap=2)
+        for i in range(3 if tank.stun > 0 else 0):       # stars going round
+            a = tank.stun * 6 + i * math.tau / 3
+            surf.fill((255, 240, 120), (round(x + math.cos(a) * 6) - 1, round(y - 6 + math.sin(a) * 2) - 1, 2, 2))
 
     def draw_world(self, w, combat, effects, laser):
         grid, U = combat.grid, self.U
@@ -200,6 +211,8 @@ class PixelStyle:
         def block_at(colour, x, y, size):
             w.fill(colour, (round(x / U - size / 2), round(y / U - size / 2), size, size))
 
+        for x, y, _, left in combat.oil:
+            pygame.draw.circle(w, (62, 52, 60), (round(x / U), round(y / U)), 5 if left > 0.6 else 3)
         for x, y in combat.scraps:
             place(tile("scrap"), x, y)
         for bomb in combat.bombs:
@@ -209,13 +222,22 @@ class PixelStyle:
                 block_at((255, 240, 120), bomb.x, bomb.y, size - 2)
         for x, y in laser:
             block_at((235, 50, 60), x, y, 1)
-        for tank in combat.tanks:
+        for tank in sorted(combat.tanks, key=lambda t: t.flight is not None):    # jumping tanks on top
+            if tank.hook:
+                gap = math.dist(tank.hook, (tank.x, tank.y))
+                for i in range(int(gap / 6)):
+                    block_at((90, 80, 90), tank.x + (tank.hook[0] - tank.x) * i * 6 / gap,
+                             tank.y + (tank.hook[1] - tank.y) * i * 6 / gap, 1)
             self.draw_tank(w, tank)
+            if tank is combat.marked and combat.time > 0:
+                pixel_ring(w, self.ui["gold"], tank.x / U, tank.y / U, tank.size / U * 0.5 + 6, gap=1)
         for b in combat.bullets:
             size = max(2, round(b.r * 2 / U))
             block_at(COLOURS["o"], b.x, b.y, size + 2)
             block_at(CFG["bullet_colour"], b.x, b.y, size)
             block_at((244, 244, 244), b.x - 2, b.y - 2, 1)
+        for x, y, radius, left in combat.waves:
+            pixel_ring(w, (150, 230, 255), x / U, y / U, radius / U * (1 - left / 0.6), gap=1)
         for x, y, radius, life in effects:
             spread = radius * (1 - life / 0.6)
             for i in range(14):

@@ -12,6 +12,8 @@ CATEGORIES = "SADU"
 CATEGORY_NAMES = {"S": "Speed", "A": "Attack", "D": "Defence", "U": "Utility"}
 BASICS = [u["internal_name"] for u in UPGRADES if "B" in u["category"]]
 MAX_COPIES = 10
+RMB_UPGRADES = {"temporary_wall": "wall", "big_bullet": "big", "decoy": "decoy"}     # what RMB does with each
+SHIFT_UPGRADES = ("dash", "jump", "grapple")
 
 
 def cats(u):
@@ -84,6 +86,7 @@ class Run:
         self.offers = [None] * 6
         self.free_rerolls = 0
         self.rmb = "bomb"
+        self.shift = None              # "dash", "jump" or "grapple", once one is owned
         self.beaten = set()
         self.earned_achievements = {}  # level key -> set of achievement names
 
@@ -171,8 +174,10 @@ class Run:
                 f["armour"] = 1
         elif name == "free_re_rolls":
             self.free_rerolls += 1
-        elif name in ("temporary_wall", "big_bullet") and self.rmb == "bomb":
-            self.rmb = "wall" if name == "temporary_wall" else "big"
+        elif name in RMB_UPGRADES and self.rmb == "bomb":
+            self.rmb = RMB_UPGRADES[name]
+        elif name in SHIFT_UPGRADES and not self.shift:
+            self.shift = name
         return True
 
     def reroll_cost(self):
@@ -216,11 +221,15 @@ class Run:
             self.free_rerolls = max(0, self.free_rerolls - 1)
         if self.rmb not in self.rmb_options():
             self.rmb = self.rmb_options()[-1]
+        if self.shift not in self.shift_options():
+            self.shift = next(iter(self.shift_options()), None)
         return True
 
     def rmb_options(self):
-        return (["bomb"] + (["wall"] if self.count("temporary_wall") else [])
-                + (["big"] if self.count("big_bullet") else []))
+        return ["bomb"] + [rmb for name, rmb in RMB_UPGRADES.items() if self.count(name)]
+
+    def shift_options(self):
+        return [name for name in SHIFT_UPGRADES if self.count(name)]
 
     def lose_one(self, name):
         if self.count(name):

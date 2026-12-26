@@ -84,6 +84,8 @@ class Audio:
             "blast": make(0.6, 0.85, 55, 1.3),
             "death": make(0.45, 0.75, 80, 1.1),
             "track": make(0.04, 0.9, 60, 0.18),
+            "jump": make(0.12, 0.3, 320, 0.4),
+            "slam": make(0.3, 0.6, 70, 0.9),
         }
         if CFG["music_volume"] > 0:
             pygame.mixer.set_num_channels(9)     # one for the music, and the usual 8 for sounds

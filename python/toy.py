@@ -250,6 +250,8 @@ class ToyStyle:
         def dot(colour, x, y, r, width=0):
             self.disc(w, colour, x * d, y * d, r * d, max(1, width * d) if width else 0)
 
+        for x, y, _, left in combat.oil:
+            dot((52, 46, 66), x, y, 14 * min(1, left / 0.6))
         for x, y in combat.scraps:
             dot(INK, x, y, 9)
             dot((180, 188, 204), x, y, 7)
@@ -265,24 +267,39 @@ class ToyStyle:
 
         for tank in combat.tanks:                # soft shadows under every tank
             dot((0, 0, 0, 55), tank.x + 3, tank.y + 5, tank.r * 1.05)
-        for tank in combat.tanks:
-            size = max(8, round(tank.size * d))
+        for tank in sorted(combat.tanks, key=lambda t: t.flight is not None):    # jumping tanks on top
+            if tank.hook:
+                gap = math.dist(tank.hook, (tank.x, tank.y))
+                for i in range(int(gap / 5)):
+                    dot((70, 66, 84), tank.x + (tank.hook[0] - tank.x) * i * 5 / gap,
+                        tank.y + (tank.hook[1] - tank.y) * i * 5 / gap, 2)
+            up = tank.height             # a jumping tank is drawn larger, above its shadow
+            size, y = max(8, round(tank.size * (1 + 0.3 * up) * d)), tank.y - 20 * up
             for img in self.tank_images(look_of(self.art, tank), size, tank.heading, tank.aim):
-                w.blit(img, (round(tank.x * d - img.get_width() / 2), round(tank.y * d - img.get_height() / 2)))
+                w.blit(img, (round(tank.x * d - img.get_width() / 2), round(y * d - img.get_height() / 2)))
             for i in range(min(tank.armour, 3)):
-                dot((225, 232, 244), tank.x, tank.y, tank.r * 1.3 + i * 4, 2)
+                dot((225, 232, 244), tank.x, y, tank.r * (1.3 + 0.35 * up) + i * 4, 2)
+            if tank.protect > 0 and tank.ups.get("reactive_armor"):
+                dot((255, 214, 90, 200), tank.x, y, tank.r + 13, 3)
+            if tank is combat.marked and combat.time > 0:
+                dot(self.ui["gold"], tank.x, y, tank.r + 17, 3)
+            for i in range(3 if tank.stun > 0 else 0):   # stars going round
+                a = tank.stun * 6 + i * math.tau / 3
+                dot((255, 232, 110), tank.x + math.cos(a) * 16, y - 16 + math.sin(a) * 5, 3.5)
         for b in combat.bullets:
             dot(INK, b.x, b.y, b.r + 1.5)
             dot(CFG["bullet_colour"], b.x, b.y, b.r)
             dot((245, 248, 255), b.x - b.r * 0.3, b.y - b.r * 0.3, b.r * 0.35)
 
         for tank in combat.tanks:
-            r = tank.r + 10
+            r, y = tank.r + 10, tank.y - 20 * tank.height
             if tank.shield == "front":
-                self.arc(w, (120, 220, 255, 230), tank.x * d, tank.y * d, r * d, tank.aim, 6 * d)
+                self.arc(w, (120, 220, 255, 230), tank.x * d, y * d, r * d, tank.aim, 6 * d)
             elif tank.shield:
-                dot((120, 220, 255, 70), tank.x, tank.y, r)
-                dot((200, 244, 255, 220), tank.x, tank.y, r, 2.7)
+                dot((120, 220, 255, 70), tank.x, y, r)
+                dot((200, 244, 255, 220), tank.x, y, r, 2.7)
+        for x, y, radius, left in combat.waves:
+            dot((190, 240, 255), x, y, radius * (1 - left / 0.6), 4)
         for x, y, radius, life in effects:
             spread, fade = radius * (1 - life / 0.6) * d, int(255 * min(1, life / 0.3))
             self.burst(w, x * d, y * d, spread, fade)

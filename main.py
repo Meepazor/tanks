@@ -220,7 +220,7 @@ class Game:
             bosses = sum(t.boss for t in combat.originals)
             self.rows, self.new_achievements = run.reward(
                 self.level.key, len(combat.originals), bosses, combat.start_gold,
-                combat.stats["scraps"], combat.achievements())
+                combat.stats["scraps"] + combat.stats["bounty"], combat.achievements())
             # after the rewards, so new levels are built from the updated total
             self.revealed = self.map.beat(self.node, run.enemy_budget)
             self.lost = None
@@ -290,7 +290,7 @@ class Game:
             elif key == pygame.K_SPACE:
                 self.combat.raise_shield(p)
             elif key in (pygame.K_LSHIFT, pygame.K_RSHIFT):
-                self.combat.dash(p)
+                self.combat.use_shift(p)
             return
         if key in (pygame.K_RETURN, pygame.K_SPACE):
             self.audio.play("click")
@@ -336,7 +336,8 @@ class Game:
     def click(self, pos, button):
         x, y = self.canvas_point(pos)
         if self.state == "play":
-            self.combat.player.aim = self.aim_from(pos)
+            if not self.combat.player.stun:
+                self.combat.player.aim = self.aim_from(pos)
             if button in (1, 3):
                 self.combat.stats["lmb" if button == 1 else "rmb"] += 1
                 if button == 1:
@@ -464,7 +465,7 @@ class Game:
 
     def draw_world(self, area):
         p, laser = self.combat.player, []
-        if self.state == "play" and self.run_state.count("laser_sight") and p.alive:
+        if self.state == "play" and self.run_state.count("laser_sight") and p.alive and not p.flight:
             path = self.combat.grid.trace(p.x, p.y, p.aim, p.bounces, p.ghost)
             laser = [(x, y) for x, y, _ in path[2::3]]
         self.world_view = self.style.show_world(self.canvas, area, self.combat, self.effects, laser)
@@ -486,12 +487,17 @@ class Game:
         self.header("")
         self.draw_world((6, 40, W - 12, H - 76))
         p, parts = self.combat.player, []
-        names = {"bomb": "bomb", "wall": f"wall ({p.walls_left})", "big": f"big bullet ({p.big_left})"}
+        names = {"bomb": "bomb", "wall": f"wall ({p.walls_left})", "big": f"big bullet ({p.big_left})",
+                 "decoy": f"decoy ({p.decoys_left})"}
+        if self.run_state.count("remote_detonator") and sum(b.owner is p for b in self.combat.bombs) >= p.max_bombs:
+            names["bomb"] = "explode bomb"
         parts.append("RMB: " + names[p.rmb])
         if p.shield_kind:
             parts.append("Space: shield " + ("ready" if p.shield_ready else "used"))
-        if self.run_state.count("dash"):
-            parts.append("Shift: dash " + ("ready" if p.dash_ready else "used"))
+        if p.shift:
+            parts.append("Shift: " + {"dash": "dash " + ("ready" if p.dash_ready else "used"),
+                                      "jump": f"jump ({p.jumps_left})",
+                                      "grapple": "grapple " + ("ready" if p.grapple_ready else "used")}[p.shift])
         parts.append("Esc: pause")
         self.text("   ".join(parts), (12, H - 25), self.small, shadow=True)
 
@@ -712,12 +718,17 @@ class Game:
                         run.gold >= run.reroll_cost())
         options = run.rmb_options()
         if len(options) > 1:
-            names = {"bomb": "Bomb", "wall": "Wall", "big": "Big bullet"}
+            names = {"bomb": "Bomb", "wall": "Wall", "big": "Big bullet", "decoy": "Decoy"}
             following = options[(options.index(run.rmb) + 1) % len(options)]
             self.button((238, H - 46, 290, 36), f"RMB: {names[run.rmb]}",
                         lambda: setattr(run, "rmb", following))
+        shifts = run.shift_options()
+        if len(shifts) > 1:
+            next_shift = shifts[(shifts.index(run.shift) + 1) % len(shifts)]
+            self.button((542, H - 46, 210, 36), f"Shift: {BY_NAME[run.shift]['name']}",
+                        lambda: setattr(run, "shift", next_shift))
         if run.holding:
-            self.text("Shop held", (550, H - 34), self.small, self.ui["muted"])
+            self.text("Shop held", (650, 458), self.small, self.ui["muted"])
         self.button((W - 194, H - 46, 180, 36), "To combat", self.start)
 
     def overlay(self, title, lines, hint):

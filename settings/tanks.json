@@ -43,6 +43,12 @@
    167
   ]
  },
+ "decoy": {
+  "body": [150, 172, 205],
+  "highlight": [190, 206, 228],
+  "tracks": [84, 94, 122],
+  "track_light": [128, 140, 168]
+ },
  "category_colours": {
   "S": [
    14,

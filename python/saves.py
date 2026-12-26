@@ -153,7 +153,7 @@ def load(name):
 
 def write_run(root, run):
     e = ET.SubElement(root, "run", {k: repr(getattr(run, k)) for k in RUN_NUMBERS},
-                      rmb=run.rmb, holding=str(int(run.holding)), seed=reseed(run.rng))
+                      rmb=run.rmb, shift=run.shift or "", holding=str(int(run.holding)), seed=reseed(run.rng))
     add_upgrades(e, run.owned)
     for f in run.friendlies:
         ET.SubElement(e, "friendly", armour=str(f["armour"]))
@@ -174,6 +174,8 @@ def read_run(e):
     run.owned = read_upgrades(e)
     run.friendlies = [{"armour": int(f.get("armour"))} for f in e.findall("friendly")][:run.count("friendly")]
     run.rmb = e.get("rmb") if e.get("rmb") in run.rmb_options() else "bomb"
+    options = run.shift_options()      # saves from before Jump have no "shift"
+    run.shift = e.get("shift") if e.get("shift") in options else next(iter(options), None)
     for o in e.findall("offer"):
         if o.get("name") in BY_NAME:
             offer = run.offers[int(o.get("slot"))] = Offer(o.get("name"))
