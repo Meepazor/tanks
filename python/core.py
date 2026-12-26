@@ -10,6 +10,7 @@ from .upgrades import roll_enemy_upgrades
 CFG = json.loads((SETTINGS / "settings.json").read_text())
 TILE = CFG["tank_size"] * 1.2          # wall tile size
 OIL_RADIUS = 14
+FROST_CELL = TILE / 2                  # frost is kept on a grid twice as fine as the walls
 DIRS = ((1, 0), (-1, 0), (0, 1), (0, -1))
 
 
@@ -41,6 +42,10 @@ def angle_diff(a, b):
 
 def dist(a, b):
     return math.hypot(a.x - b.x, a.y - b.y)
+
+
+def dist_to(a, point):
+    return math.hypot(a.x - point[0], a.y - point[1])
 
 
 class Grid:
@@ -212,6 +217,8 @@ class Tank:
         self.max_bullets = CFG["max_bullets"] + n("more_bullets", 0) + 4 * n("bullet_hell", 0)
         self.rubber = bool(n("rubber_bullets", 0))
         self.ghost = bool(n("ghost_bullets", 0))
+        self.element = next((e for e in ("fire", "frost", "lightning") if n(e + "_bullet", 0)), None)
+        self.arc = CFG["lightning_radius_tiles"] * TILE * 1.2 ** n("longer_arcs", 0)
         self.bounces = n("bouncy_bullets", 0) + 3 * n("rubber_bullets", 0)
         self.max_bombs = 1 + n("more_bombs", 0)
         self.blast = CFG["bomb_blast_radius"] * 1.1 ** n("bigger_bombs", 0)
@@ -254,6 +261,7 @@ class Tank:
         self.path, self.patrol = [], []
         self.wander = self.stuck = self.repath = self.think_bank = 0.0
         self.bank_angle = self.seen = None
+        self.breach = None              # a temporary wall tile to shoot when nothing else can be hit
         self.look = 0.0
         self.bumped, self.avoid = None, 0.0
 
@@ -277,6 +285,10 @@ class Bullet:
         self.bounces = (1 if owner.ups.get("bouncy_big_bullets") else 0) if big else owner.bounces
         self.rubber = owner.rubber and not big
         self.ghost = owner.ghost and not big
+        self.element = None if big else owner.element
+        self.pierce = 1 + owner.ups.get("melting_point", 0) if self.element == "fire" else 0
+        self.counted = False           # as a hit, so going through armour is not two hits
+        self.frost_at = None           # where it last left frost
         self.origin = (owner.x, owner.y)
         self.bounced = False
         self.age = 0.0
@@ -298,6 +310,8 @@ class Combat:
         self.rng = random.Random(seed)
         self.bullets, self.bombs, self.events, self.scraps = [], [], [], []
         self.oil = []                  # [x, y, team that left it, seconds left]
+        self.frost = {}                # (column, row, team that left it) -> [seconds left, speed, slows reloading]
+        self.zaps = []                 # lightning to draw: [start, end, unused, seconds left]
         self.waves = []                # rings to draw: [x, y, radius, seconds left]
         self.wish = (0, 0)             # the way the player is trying to move
         self.time = 0.0
@@ -462,7 +476,7 @@ class Combat:
             yield x, y
 
     def wall_line(self, tank):
-        """Tiles for a temporary wall: from the tank to the first wall, tank, bomb or edge."""
+        """Tiles for a temporary wall: from the tank to the first wall, tank, bomb or edge, up to the limit."""
         def touches(c, x, y, half):
             left, top = c[0] * TILE, c[1] * TILE
             return left - half - 1 < x < left + TILE + half + 1 and top - half - 1 < y < top + TILE + half + 1
@@ -475,6 +489,8 @@ class Combat:
                 break
             if not touches(c, tank.x, tank.y, tank.half):     # start clear of the tank itself
                 line.append(c)
+                if len(line) >= CFG["temporary_wall_tiles"]:
+                    break
         return line
 
     def cut_off(self, line):
@@ -701,6 +717,53 @@ class Combat:
             for _ in range(2):
                 self.spawn(tank, {})
 
+    # ---- elements ----
+    def leave_frost(self, b):
+        """Cover everything near the bullet, each time it has moved a little."""
+        if b.frost_at and dist_to(b, b.frost_at) < FROST_CELL / 2:
+            return
+        b.frost_at, ups = (b.x, b.y), b.owner.ups
+        seconds = CFG["frost_seconds"] + ups.get("lingering_frost", 0)
+        speed = CFG["frost_speed_percent"] / 100 * 0.9 ** ups.get("deep_freeze", 0)
+        reach = CFG["frost_radius_tiles"] * TILE + FROST_CELL * 0.75   # so a tank one tile away is always in it
+        for x in range(int((b.x - reach) // FROST_CELL), int((b.x + reach) // FROST_CELL) + 1):
+            for y in range(int((b.y - reach) // FROST_CELL), int((b.y + reach) // FROST_CELL) + 1):
+                middle = ((x + 0.5) * FROST_CELL, (y + 0.5) * FROST_CELL)
+                if dist_to(b, middle) <= reach and self.grid.inside(cell_of(*middle)):
+                    old = self.frost.get((x, y, b.owner.team), (0, 1, False))
+                    self.frost[x, y, b.owner.team] = [max(old[0], seconds), min(old[1], speed),
+                                                      old[2] or bool(ups.get("numbing_cold"))]
+
+    def chill(self, thing, team):
+        """The enemy frost a tank or bullet is in, or None."""
+        return self.frost.get((int(thing.x // FROST_CELL), int(thing.y // FROST_CELL), 1 - team))
+
+    def strike(self):
+        """Lightning Bullets destroy enemy bullets near them."""
+        struck = []
+        for b in self.bullets:
+            if b.element == "lightning" and b.alive:
+                for o in self.bullets:
+                    if o.alive and not o.big and o.owner.team != b.owner.team and dist(b, o) <= b.owner.arc:
+                        struck.append(o)
+                        self.zap(b, o)
+                        if b.owner.ups.get("static_charge"):
+                            b.owner.cooldown = 0
+        for o in struck:                 # afterwards, so two Lightning Bullets destroy each other
+            o.alive = False
+
+    def zap(self, a, b):
+        self.zaps.append([(a.x, a.y), (b.x, b.y), None, 0.15])
+        self.events.append(("zap", b.x, b.y))
+
+    def others_near(self, tank, attacker, radius):
+        """The attacker's other enemies near a tank that has been hit, nearest first."""
+        near = [t for t in self.foes(attacker)
+                if t is not tank and not t.flight and dist(t, tank) <= radius + t.r
+                and not self.covers(t, tank.x, tank.y)
+                and self.grid.line_clear((tank.x, tank.y), (t.x, t.y))]
+        return sorted(near, key=lambda t: dist(t, tank))
+
     # ---- movement ----
     def oiled(self, tank):
         return any(team != tank.team and math.hypot(x - tank.x, y - tank.y) < tank.r + OIL_RADIUS * 0.5
@@ -729,6 +792,9 @@ class Combat:
                 speed *= 1.5
             if self.oil and self.oiled(tank):
                 speed *= 0.5
+            cold = self.chill(tank, tank.team) if self.frost else None
+            if cold:
+                speed *= cold[1]
         step = min(speed * dt, max_step if max_step is not None else 1e9, TILE / 4)
         ox, oy = tank.x, tank.y
         edge = None
@@ -826,6 +892,26 @@ class Combat:
                        for o in self.tanks if o.team == tank.team):
                     break
         return None
+
+    def find_breach(self, tank, target):
+        """A temporary wall tile this tank can shoot down: the one hiding its target, or else the nearest."""
+        def first_hit(point):
+            dx, dy = point[0] - tank.x, point[1] - tank.y
+            steps = int(math.hypot(dx, dy) / 4) + 1
+            for i in range(steps + 1):
+                x, y = tank.x + dx * i / steps, tank.y + dy * i / steps
+                if self.grid.solid_at(x, y):
+                    return cell_of(x, y)
+            return None
+
+        weak = [c for c, city in self.grid.temp.items() if not city]
+        if not weak:
+            return None
+        hiding = first_hit((target.x, target.y))
+        if hiding in weak and first_hit(centre(hiding)) == hiding:
+            return hiding
+        weak.sort(key=lambda c: math.dist(centre(c), (tank.x, tank.y)))
+        return next((c for c in weak if first_hit(centre(c)) == c), None)
 
     def flee_path(self, tank, here):
         near = [b for b in self.bombs if dist(tank, b) < b.blast + tank.r + TILE * 0.5]
@@ -944,6 +1030,9 @@ class Combat:
             direct = (self.grid.line_clear(here, (target.x, target.y), br, tank.ghost)
                       and self.grid.line_clear(here, point, br, tank.ghost))
             tank.seen = (target, point, direct)
+            tank.breach = None           # only enemies do this, and ghost bullets go through anyway
+            if not direct and not ally and tank.team == 1 and not tank.ghost:
+                tank.breach = self.find_breach(tank, target)
         target, point, direct = tank.seen
         ally = target.team == tank.team
         if tank.rmb == "bomb" and not ally and dist(tank, target) < 2 * TILE:
@@ -957,14 +1046,18 @@ class Combat:
                 tank.bank_angle = self.find_bank_shot(tank, target)
             if tank.bank_angle is not None:
                 want, banking = tank.bank_angle, True
+        breaching = not direct and not banking and self.grid.temp.get(tank.breach) is False
+        if breaching:
+            point = centre(tank.breach)
+            want = math.atan2(point[1] - tank.y, point[0] - tank.x)
         turn = math.radians(CFG["enemy_turret_turn_degrees"]) * dt
         tank.aim += max(-turn, min(turn, angle_diff(want, tank.aim)))
-        if tank.shield or abs(angle_diff(want, tank.aim)) > 0.06 or not (direct or banking):
+        if tank.shield or abs(angle_diff(want, tank.aim)) > 0.06 or not (direct or banking or breaching):
             return                       # hold fire while shielded or without a shot
         careful = CFG["enemies_avoid_hitting_allies"] and not ally and not banking
         if careful and self.ally_in_way(tank, point):
             return
-        if tank.rmb == "big" and tank.big_left and tank.cooldown <= 0:
+        if tank.rmb == "big" and tank.big_left and tank.cooldown <= 0 and not breaching:
             self.fire(tank, big=True)
         else:
             self.fire(tank)
@@ -984,7 +1077,11 @@ class Combat:
 
     def fade(self, dt):
         """Things that only last a moment."""
-        for things in (self.oil, self.waves):
+        for cold in self.frost.values():
+            cold[0] -= dt
+        if self.frost:
+            self.frost = {place: cold for place, cold in self.frost.items() if cold[0] > 0}
+        for things in (self.oil, self.waves, self.zaps):
             for thing in things:
                 thing[3] -= dt
             things[:] = [thing for thing in things if thing[3] > 0]
@@ -1001,6 +1098,9 @@ class Combat:
             return
         self.time += dt
         for t in self.tanks:
+            cold = self.chill(t, t.team)
+            if cold and cold[2] and not t.flight:        # Numbing Cold: only half the time counts
+                t.cooldown += min(t.cooldown, dt) / 2
             for attr in ("cooldown", "dash_time", "momentum_time", "protect", "stun"):
                 setattr(t, attr, max(0, getattr(t, attr) - dt))
             if t.shield:
@@ -1066,7 +1166,11 @@ class Combat:
     def update_bullets(self, dt):
         for b in self.bullets:
             b.age += dt
-            self.advance(b, dt)
+            cold = self.chill(b, b.owner.team) if self.frost else None
+            self.advance(b, dt * cold[1] if cold else dt)
+            if b.element == "frost":
+                self.leave_frost(b)
+        self.strike()
         # bullets against bullets
         for i, a in enumerate(self.bullets):
             for b in self.bullets[i + 1:]:
@@ -1097,13 +1201,18 @@ class Combat:
                     if dot < 0:
                         b.vx, b.vy = b.vx - 2 * dot * nx, b.vy - 2 * dot * ny
                         self.events.append(("hit", b.x, b.y))
-                        if b.rubber:     # one rubber bullet breaks a shield
+                        # one rubber bullet breaks a shield, and so does a Burn Through one
+                        if b.rubber or b.element == "fire" and b.owner.ups.get("burn_through"):
                             t.shield, b.alive = None, False
                     break
                 if gap <= t.r * 0.9 + b.r:
                     b.alive = False
                     self.events.append(("hit", b.x, b.y))
+                    armour = t.armour
                     self.bullet_hit(b, t)
+                    if t.armour < armour and b.pierce and not t.ups.get("reactive_armor"):
+                        b.pierce -= 1    # a Fire Bullet carries on, and hits again next step
+                        b.alive = True
                     break
         self.bullets = [b for b in self.bullets if b.alive]
         # bullets against bombs
@@ -1127,12 +1236,23 @@ class Combat:
             return
         if owner.player and t.team != 0:
             s = self.stats
-            s["hits"] += 1
+            s["hits"] += not b.counted
+            b.counted = True
             diagonal = math.hypot(self.grid.w * TILE, self.grid.h * TILE)
             s["bank"] = s["bank"] or b.bounced
             s["close"] = s["close"] or dist(self.player, t) <= self.player.blast + t.r
             s["long"] = s["long"] or math.dist(b.origin, (t.x, t.y)) >= diagonal * CFG["long_range_percent"] / 100
         self.damage(t, owner, rubber=b.rubber)
+        if t.team == owner.team:
+            return
+        if b.element == "fire" and not t.alive and owner.ups.get("wildfire"):
+            self.events.append(("blast", t.x, t.y))
+            for other in self.others_near(t, owner, CFG["wave_radius_tiles"] * TILE):
+                self.damage(other, owner)
+        elif b.element == "lightning" and owner.ups.get("chain_lightning"):
+            for other in self.others_near(t, owner, CFG["chain_lightning_tiles"] * TILE)[:1]:
+                self.zap(t, other)
+                self.damage(other, owner)
 
     def update_bombs(self, dt):
         for bomb in self.bombs:

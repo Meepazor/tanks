@@ -16,7 +16,8 @@ from python.canvas import Canvas
 from python.core import CFG, Combat
 from python.levelmap import LevelMap
 from python.toy import ToyStyle
-from python.upgrades import (ACHIEVEMENTS, BY_NAME, CATEGORY_NAMES, UPGRADES, Run, cats, repeatable, roman)
+from python.upgrades import (ACHIEVEMENTS, BY_NAME, CATEGORY_NAMES, UPGRADES, Run, cats, group_taken,
+                             repeatable, roman)
 
 ART = json.loads((SETTINGS / "tanks.json").read_text())
 STEP = 1 / 120
@@ -685,7 +686,8 @@ class Game:
             self.text(line, (middle, y + 60 + j * 19), self.body, BLACK, centred=True)
         status = "Bought" if offer.sold else f"{run.cost(offer.name)}G"
         if not offer.sold and not affordable:
-            status += " - need gold" if run.gold < run.cost(offer.name) else " - locked"
+            status += " - one type only" if group_taken(u, run.owned) else \
+                " - need gold" if run.gold < run.cost(offer.name) else " - locked"
         self.text(status, (middle, y + 184), self.title, BLACK, centred=True)
         if affordable:
             self.buttons.append((rect, lambda i=i: run.buy(i)))

@@ -6,7 +6,7 @@ import pygame
 
 from . import SETTINGS
 from .canvas import crisp
-from .core import CFG, TILE
+from .core import CFG, FROST_CELL, TILE
 
 GLYPHS = {k: [int(row, 16) for row in v.split()] for k, v in json.loads((SETTINGS / "font.json").read_text()).items()}
 SPRITES = json.loads((SETTINGS / "sprites.json").read_text())
@@ -98,6 +98,22 @@ def pixel_ring(surf, colour, x, y, r, arc=None, gap=2):
     for i in range(count + 1):
         a = start + sweep * i / count
         surf.fill(colour, (round(x + math.cos(a) * r), round(y + math.sin(a) * r), 1, 1))
+
+
+ELEMENT_COLOURS = {None: COLOURS["o"], "fire": (255, 110, 30), "frost": (90, 190, 255), "lightning": (255, 225, 60)}
+
+
+def zigzag(start, end):
+    """Points along a jagged line, the same every time for the same two ends."""
+    (ax, ay), (bx, by) = start, end
+    gap = math.dist(start, end) or 1
+    steps = max(2, int(gap / 12))
+    points = [start]
+    for i in range(1, steps):
+        side = 6 if i % 2 else -6
+        points.append((ax + (bx - ax) * i / steps - (by - ay) / gap * side,
+                       ay + (by - ay) * i / steps + (bx - ax) / gap * side))
+    return points + [end]
 
 
 class PixelStyle:
@@ -211,6 +227,13 @@ class PixelStyle:
         def block_at(colour, x, y, size):
             w.fill(colour, (round(x / U - size / 2), round(y / U - size / 2), size, size))
 
+        if combat.frost:
+            chilled = pygame.Surface((round(FROST_CELL / U),) * 2)
+            chilled.fill((150, 215, 255))
+            for (x, y, _), cold in combat.frost.items():
+                chilled.set_alpha(110 if cold[0] > 0.3 else 55)
+                if combat.grid.is_open((x // 2, y // 2)):
+                    w.blit(chilled, (round(x * FROST_CELL / U), round(y * FROST_CELL / U)))
         for x, y, _, left in combat.oil:
             pygame.draw.circle(w, (62, 52, 60), (round(x / U), round(y / U)), 5 if left > 0.6 else 3)
         for x, y in combat.scraps:
@@ -233,9 +256,11 @@ class PixelStyle:
                 pixel_ring(w, self.ui["gold"], tank.x / U, tank.y / U, tank.size / U * 0.5 + 6, gap=1)
         for b in combat.bullets:
             size = max(2, round(b.r * 2 / U))
-            block_at(COLOURS["o"], b.x, b.y, size + 2)
+            block_at(ELEMENT_COLOURS[b.element], b.x, b.y, size + (4 if b.element else 2))
             block_at(CFG["bullet_colour"], b.x, b.y, size)
             block_at((244, 244, 244), b.x - 2, b.y - 2, 1)
+        for start, end, _, _ in combat.zaps:
+            pygame.draw.lines(w, ELEMENT_COLOURS["lightning"], False, [(x / U, y / U) for x, y in zigzag(start, end)])
         for x, y, radius, left in combat.waves:
             pixel_ring(w, (150, 230, 255), x / U, y / U, radius / U * (1 - left / 0.6), gap=1)
         for x, y, radius, life in effects:

@@ -32,10 +32,16 @@ def requirements_met(u, owned):
     return all(owned.get(BY_ID[i]["internal_name"], 0) > 0 for i in u["requires"])
 
 
+def group_taken(u, owned):
+    """Only one upgrade from each "group" in upgrades.json can be owned at a time."""
+    return "group" in u and any(k and n != u["internal_name"] and BY_NAME.get(n, {}).get("group") == u["group"]
+                                for n, k in owned.items())
+
+
 def available(u, owned):
     have = owned.get(u["internal_name"], 0)
     limit = MAX_COPIES if repeatable(u) else 1
-    return have < limit and requirements_met(u, owned)
+    return have < limit and requirements_met(u, owned) and not group_taken(u, owned)
 
 
 # ---- enemies ----

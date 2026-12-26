@@ -3,8 +3,8 @@ import math
 
 import pygame
 
-from .core import CFG, TILE
-from .gfx import look_of
+from .core import CFG, FROST_CELL, TILE
+from .gfx import ELEMENT_COLOURS, look_of, zigzag
 
 INK = (38, 40, 52)
 
@@ -250,6 +250,7 @@ class ToyStyle:
         def dot(colour, x, y, r, width=0):
             self.disc(w, colour, x * d, y * d, r * d, max(1, width * d) if width else 0)
 
+        self.draw_frost(w, combat, d)
         for x, y, _, left in combat.oil:
             dot((52, 46, 66), x, y, 14 * min(1, left / 0.6))
         for x, y in combat.scraps:
@@ -287,7 +288,7 @@ class ToyStyle:
                 a = tank.stun * 6 + i * math.tau / 3
                 dot((255, 232, 110), tank.x + math.cos(a) * 16, y - 16 + math.sin(a) * 5, 3.5)
         for b in combat.bullets:
-            dot(INK, b.x, b.y, b.r + 1.5)
+            dot(ELEMENT_COLOURS[b.element] if b.element else INK, b.x, b.y, b.r + (3.5 if b.element else 1.5))
             dot(CFG["bullet_colour"], b.x, b.y, b.r)
             dot((245, 248, 255), b.x - b.r * 0.3, b.y - b.r * 0.3, b.r * 0.35)
 
@@ -298,11 +299,29 @@ class ToyStyle:
             elif tank.shield:
                 dot((120, 220, 255, 70), tank.x, y, r)
                 dot((200, 244, 255, 220), tank.x, y, r, 2.7)
+        for start, end, _, _ in combat.zaps:
+            pygame.draw.lines(w, ELEMENT_COLOURS["lightning"], False, [(x * d, y * d) for x, y in zigzag(start, end)],
+                              max(2, round(3 * d)))
         for x, y, radius, left in combat.waves:
             dot((190, 240, 255), x, y, radius * (1 - left / 0.6), 4)
         for x, y, radius, life in effects:
             spread, fade = radius * (1 - life / 0.6) * d, int(255 * min(1, life / 0.3))
             self.burst(w, x * d, y * d, spread, fade)
+
+    def draw_frost(self, w, combat, d):
+        """One see-through patch, made of circles that overlap without showing."""
+        spots = [((x + 0.5) * FROST_CELL * d, (y + 0.5) * FROST_CELL * d, (20 if cold[0] > 0.3 else 13) * d)
+                 for (x, y, _), cold in combat.frost.items() if combat.grid.is_open((x // 2, y // 2))]
+        if not spots:
+            return
+        left, top = int(min(x - r for x, _, r in spots)), int(min(y - r for _, y, r in spots))
+        patch = pygame.Surface((int(max(x + r for x, _, r in spots)) - left + 1,
+                                int(max(y + r for _, y, r in spots)) - top + 1))
+        patch.set_colorkey((0, 0, 0))
+        patch.set_alpha(120)
+        for x, y, r in spots:
+            pygame.draw.circle(patch, (170, 225, 255), (x - left, y - top), r)
+        w.blit(patch, (left, top))
 
     def layer(self, w, x, y, r, around, paint):
         """Something that changes every frame, painted on a small layer and smoothed."""

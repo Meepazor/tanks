@@ -136,7 +136,7 @@ Player and enemy tanks should have the same basic layout, with upgrades providin
 - The player's base reload time (delay between shots) is 0.6 seconds
 - Bullets are destroyed when they hit an obstacle, bullet or tank
 - Bullets deal 1 damage to a tank when they hit it (include the tank that fired it)
-- Enemy tanks only fire towards the enemy and do not use walls (but can see them so don't fire at a wall if the player is the other side of it)
+- Enemy tanks only fire towards the enemy and do not use walls (but can see them so don't fire at a wall if the player is the other side of it, unless it is a temporary wall that bullets can destroy)
 - A base tank has 1 defense and dies to one bullet
 - RMB fires a small bomb in front that can destroy tanks but not obstacles - enemy tanks don't have bombs
 - Speed is 100% (to be defined during playtesting)

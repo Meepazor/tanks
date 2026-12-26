@@ -45,7 +45,7 @@ Below is a table of the possible upgrades:
 |11|Friendly Fire Defence|Your bullets no longer destroy your tank, but can destroy your armor/shields.|D|6G||
 |12|Friendly Fire Immunity|Your bullets no longer destroy your tank, armor or shields|D|6G|11|
 |13|Friendly Bomb Immunity|Your bombs no longer destroy your tank, armor or shields|D|6G|12|
-|14|Temporary Wall|Instead of bombs your RMB button builds a wall until it hits something, once per round. Bullets destroy parts they hit|D|6G||
+|14|Temporary Wall|Instead of bombs your RMB button builds a wall up to 6 tiles long, once per round. Bullets destroy parts they hit|D|8G||
 |15|Tank Engineering|You can shoot an additional temporary wall each round that dies when a bullet hits it|DR|3G|14|
 |16|City Builder|Your temporary wall can only be destroyed by bombs|D|6G|14|
 |17|Bigger Bombs|Your bombs are 10% bigger and have a 10% bigger radius|AR|4G||
@@ -92,6 +92,18 @@ Below is a table of the possible upgrades:
 |58|Remote Detonator|When you have no bombs left to place, RMB explodes your oldest one|AF|4G||
 |59|Bounty|One enemy is marked in gold each round. If it's the first one destroyed, earn 2G|UF|4G||
 |60|Long Throw|Your bombs are placed 10% further away from you|AR|3G||
+|61|Fire Bullet|The first instance of armor your bullet hits does not destroy the bullet|A|5G||
+|62|Melting Point|Your Fire Bullets go through an additional instance of armor|AR|4G|61|
+|63|Burn Through|Your Fire Bullets destroy shields instead of bouncing off them|A|5G|61|
+|64|Wildfire|Enemies destroyed by your Fire Bullets explode, hitting other enemies nearby|A|7G|61|
+|65|Frost Bullet|Enemy bullets and tanks near your bullet's path are slowed to 75% speed|A|5G||
+|66|Deep Freeze|Your frost slows enemies by a further 10%|AR|4G|65|
+|67|Lingering Frost|Your frost lasts an additional second|SAR|3G|65|
+|68|Numbing Cold|Tanks in your frost reload at half speed|A|5G|65|
+|69|Lightning Bullet|Enemy bullets near your bullet's path are destroyed|A|6G||
+|70|Longer Arcs|Your lightning reaches 20% further|AR|3G|69|
+|71|Chain Lightning|When your Lightning Bullet hits an enemy, it also hits the nearest other enemy within 3 tiles|A|7G|69|
+|72|Static Charge|When your lightning destroys a bullet, you reload instantly|SA|5G|69|
 |Categories are defined as:||||||
 
 - B = Basic
@@ -119,7 +131,8 @@ Specific notes on upgrades:
 - 9 - Taking 9 replaces 8's effect
 - 10 - Taking 10 does allow you to use 8/9 later, but you can't have both active
 - 14 - Temporary walls are limited per round, not by how many are standing
-- 14 - The wall is built along the tank's aim, from just in front of the tank to the first wall, tank, bomb or edge of the level. Each tile of it is destroyed separately
+- 14 - The wall is built along the tank's aim, from just in front of the tank to the first wall, tank, bomb or edge of the level, up to 6 tiles (defined in settings.json). Each tile of it is destroyed separately
+- 14 - Enemies that can't hit any target shoot at temporary walls instead: the tile hiding their target if they can hit it, otherwise the nearest one they can. They ignore City Builder walls, and don't use up a Big Bullet on this
 - 16 - As bullets can't destroy these walls, a wall that would leave an enemy the player can't reach stops early to leave a gap
 - 14/21/57 - While you have an RMB effect, upgrades to the others can be taken but don't affect them unless it references your "alternate shot" generally + the player can pick what the RMB does within the Shop stage
 - 21 - The bullet is 150% the size, 50% the speed and cannot be destroyed by other bullets.
@@ -146,3 +159,12 @@ Specific notes on upgrades:
 - 57 - Enemies that can see the decoy shoot at it over any other target + the player's own shots and bombs also destroy it + it doesn't count as a friendly tank
 - 59 - It doesn't matter what destroys the marked enemy + like other rewards it is only earned the first time a level is beaten, so no enemy is marked in replays
 - 60 - The distance is measured from the edge of the tank, and bombs still stop at walls
+- 61/65/69 - A tank can only have one of these three at a time. While it has one, the other two can't be displayed, bought or picked for an enemy. The player can sell theirs (once nothing that requires it is left) to get a different one
+- 61/65/69 - These affect a tank's normal bullets, not Big Bullets
+- 61 - The bullet carries on into the tank, so it destroys a tank that has only one armor left + each bullet can go through one instance of armor, plus one per Melting Point + Reactive Armor still destroys the bullet
+- 63 - Both the shield and the bullet are destroyed
+- 64 - Nearby means within 1.5 tiles (defined in settings.json) without a wall in the way + it hurts everyone on the other side to the shooter, except tanks behind a shield + it does not set off further explosions
+- 65 - Frost covers everything within about 1 tile of the path, even past walls, and lasts for 1 second (both defined in settings.json) + it only slows the other side's tanks and bullets + several bullets' frost doesn't add up + jumping tanks aren't slowed
+- 66 - All %'s compound, so the first one is 75% x 90% = 67.5% speed
+- 69 - Lightning reaches 0.75 tiles from the bullet (defined in settings.json), even past walls + it doesn't destroy Big Bullets + two enemy Lightning Bullets destroy each other + bullets destroyed this way don't count towards Deflector
+- 71 - There can't be a wall or shield in the way of the second enemy, and it doesn't chain any further

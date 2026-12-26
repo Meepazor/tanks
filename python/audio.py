@@ -85,6 +85,7 @@ class Audio:
             "death": make(0.45, 0.75, 80, 1.1),
             "track": make(0.04, 0.9, 60, 0.18),
             "jump": make(0.12, 0.3, 320, 0.4),
+            "zap": make(0.08, 0.6, 1400, 0.35),
             "slam": make(0.3, 0.6, 70, 0.9),
         }
         if CFG["music_volume"] > 0:
