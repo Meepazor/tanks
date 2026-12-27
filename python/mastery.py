@@ -13,7 +13,8 @@ def buyable(u):
             and u["cost"] >= len(cats(u)) and all(buyable(BY_ID[i]) for i in u["requires"]))
 
 
-CHOICES = [u["internal_name"] for u in UPGRADES if buyable(u)]
+# in alphabetical order, as the Mastery screen lists them
+CHOICES = [u["internal_name"] for u in sorted(UPGRADES, key=lambda u: u["name"].lower()) if buyable(u)]
 
 
 class Mastery:

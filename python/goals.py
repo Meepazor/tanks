@@ -20,13 +20,13 @@ def choose(key, categories, chance):
 def amount(kind, position):
     """How many seconds, hits or gears it takes. It grows with the level's Position."""
     g = BY_KIND[kind]
-    return round(min(g["most"], g["amount"] + g["per_position"] * position))
+    return round(min(g["most"], g["amount"] + g["per_position"] * position)) + g.get("extra_hits", 0) * (kind == "destroy")
 
 
 def base_hits(position, mode="T"):
     """Ships fire two bullets at once, so their base is stronger."""
     g = BY_KIND["protect"]
-    return round((g["hits"] + g["hits_per_position"] * position) * (g["ship_hits"] if mode == "S" else 1))
+    return round((g["hits"] + g["hits_per_position"] * position) * (g["ship_hits"] if mode == "S" else 1)) + g.get("extra_hits", 0)
 
 
 def words(level, field, mode="T"):

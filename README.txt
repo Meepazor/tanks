@@ -51,6 +51,7 @@ settings/
         enabled: false turns off just that goal
         amount: seconds, hits or gears, plus per_position for each Position, up to most
         hits, hits_per_position: how much the base can take     ship_hits: times that for the Ships mode
+        extra_hits: added to the hits of the base or command post last, whatever the Position or mode
         guard_tiles: how close the guards stay to the command post
     tanks.json         colours and shapes
     upgrades.json      every upgrade: cost, category, modes, requirements, enemy_weight, limits

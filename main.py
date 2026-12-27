@@ -1244,11 +1244,20 @@ class Game:
                 self.canvas.fill(ART["category_colours"][c], (rect[0] + j * 6, rect[1], 6, 27))
             if name == self.mastery_pick:
                 self.canvas.fill(ui["gold"], (rect[0], rect[1] + 25, 304, 3))
-            price = "" if n >= most_copies(u) else str(mastery.cost(name))
+            paid = self.mastery_paid if name == self.mastery_pick else mastery.split(name)
             colour = ui["gold"] if n else WHITE if requirements_met(u, mastery.owned) else ui["muted"]
             y = rect[1] + (27 - self.small.size(u["name"])[1]) / 2
             self.text(u["name"] + (f" x{n}" if n > 1 else ""), (rect[0] + 17, y), self.small, colour)
-            self.text(price, (rect[0] + 299 - self.small.size(price)[0], y), self.small, colour)
+            parts = [] if n >= most_copies(u) else [(str(mastery.cost(name)), None)]
+            if parts and paid and len(paid) > 1:         # each part underlined in the colour of the points that pay for it
+                parts = [(str(paid[c]), ART["category_colours"][c]) for c in paid]
+                parts.insert(1, ("+", None))
+            x = rect[0] + 302 - sum(self.small.size(part)[0] + 3 for part, _ in parts)
+            for part, line in parts:
+                self.text(part, (x, y), self.small, colour)
+                if line:
+                    self.canvas.fill(line, (x - 1, rect[1] + 21, self.small.size(part)[0] + 1, 3))
+                x += self.small.size(part)[0] + 3
             self.buttons.append((rect, lambda name=name: self.pick_mastery(name)))
         if not names:
             self.text("Nothing bought yet", (322, 300), centred=True, colour=ui["muted"])
@@ -1282,6 +1291,8 @@ class Game:
         needed = mastery.needed_by(name)
         if needed:
             notes.append("To refund it, first refund " + ", ".join(BY_NAME[k]["name"] for k in needed))
+        elif n:
+            notes.append("Refunding gives back " + ", ".join(f"{k} {CATEGORY_NAMES[c]}" for c, k in mastery.refund_value(name).items()))
         lines = [line for note in notes for line in self.wrap(note, self.small, w - 40)]
         for i, line in enumerate(lines[:5]):
             self.text(line, (middle, y + 250 + i * 17), self.small, ui["muted"], centred=True)
@@ -1301,7 +1312,7 @@ class Game:
         self.button((x + w - 138, y + h - 58, 126, 40), f"Refund {sum(mastery.refund_value(name).values())}" if n else "Refund",
                     self.refund_mastery, bool(n) and not needed, font=self.body)
         if not full and not ready:
-            self.text("Needs another upgrade first" if not available(u, mastery.owned) else "Not enough Mastery",
+            self.text("Needs an upgrade first" if not available(u, mastery.owned) else "Not enough Mastery",
                       (middle, y + h - 70), self.small, (255, 130, 140), centred=True)
 
     def draw_learned(self):

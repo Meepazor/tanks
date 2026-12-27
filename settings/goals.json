@@ -1,13 +1,13 @@
 {
   "A": {"kind": "protect", "enabled": true, "name": "Protect the base", "line": "Protect the base for {amount} seconds",
         "description": "Keep the base standing for {amount} seconds, or destroy every enemy first. It can take {hits} hits, and your own side can't damage it",
-        "amount": 15, "per_position": 1, "most": 45, "hits": 8, "hits_per_position": 0.5, "ship_hits": 3},
+        "amount": 15, "per_position": 1, "most": 45, "hits": 8, "hits_per_position": 0.5, "ship_hits": 2, "extra_hits": 1},
   "D": {"kind": "destroy", "enabled": true, "name": "Destroy the command post", "line": "Destroy the command post",
         "description": "The command post takes {amount} hits. You don't need to destroy the enemies guarding it",
-        "amount": 4, "per_position": 0.5, "most": 12, "guard_tiles": 5},
+        "amount": 5, "per_position": 0.5, "most": 12, "extra_hits": 2, "guard_tiles": 5},
   "S": {"kind": "survive", "enabled": true, "name": "Survive", "line": "Survive for {amount} seconds",
         "description": "Stay alive for {amount} seconds, or destroy every enemy first",
-        "amount": 15, "per_position": 1, "most": 45},
+        "amount": 20, "per_position": 1, "most": 45},
   "U": {"kind": "collect", "enabled": true, "name": "Collect the gears", "line": "Collect all {amount} gears",
         "description": "Pick up all {amount} gears by touching them. You don't need to destroy the enemies",
         "amount": 3, "per_position": 0.3, "most": 8}

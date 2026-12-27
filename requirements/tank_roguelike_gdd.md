@@ -116,8 +116,8 @@ Normally a level is won by destroying every enemy. Each level that isn't the fir
 
 | Category | Goal | How it is won | How it scales |
 |---|---|---|---|
-| Attack | Protect the base | The base is still standing after X seconds | X = 15 + P, up to 45. The base takes 8 + P/2 hits (3 times that for ships, which fire two bullets) |
-| Defence | Destroy the command post | It is destroyed | It takes 4 + P/2 hits, up to 12 |
+| Attack | Protect the base | The base is still standing after X seconds | X = 15 + P, up to 45. The base takes 10 + P/2 hits. For ships, which fire two bullets, it takes 3 x (8 + P/2) + 2 |
+| Defence | Destroy the command post | It is destroyed | It takes 6 + P/2 hits, up to 14 |
 | Speed | Survive | Y seconds pass | Y = 15 + P, up to 45 |
 | Utility | Collect the gears | Every gear is picked up by touching it | 3 + 0.3P gears, up to 8 |
 
@@ -183,7 +183,7 @@ Each boss level has one of these four bosses, picked at random when the level is
 - **Minelayer:** drops a mine every 2.5 seconds, with up to 6 at once
     - A mine is ready after 1 second, and goes off half a second after one of the player's tanks comes within 0.9 tiles
     - Shooting a mine sets it off at once. The blast can hurt any tank, including the Minelayer
-- **Mortar:** lobs 3 shells over the walls every 4.5 seconds, one at the nearest of the player's tanks and two around it
+- **Mortar:** lobs 2 shells over the walls every 4.5 seconds, one at the nearest of the player's tanks and one near it
     - Red circles show where they will land, 1.5 seconds before they do. Walls don't block them, but a shield does, and they can hurt other enemies
 - **Ram:** when it has a clear line to a target, it shows its path for 0.8 seconds, then charges at 4 times its speed
     - It destroys what it hits, and smashes any wall in its way except the edges of the level. Either way it is then stunned for 1.5 seconds. A shield stops it
@@ -281,7 +281,7 @@ Mastery is earned in a run but kept between runs, so losing or deleting a run ne
 
 - **Earning:** the first time the player beats a boss level in a run, they get 1 Mastery for each of the level's categories, so a merged level gives 1 of both. Replays give nothing. Every mode shares the same points
 - **Spending:** the Mastery screen on the start menu sells upgrades for the player's starting tank. 1 Mastery is worth 1 gold, and each copy of a repeatable upgrade costs 1 more than the last, as in the Shop
-- **Two categories:** the player chooses how much of each category's Mastery to pay, with at least 1 of each
+- **Two categories:** the player chooses how much of each category's Mastery to pay, with at least 1 of each. The list shows the split, such as 3 + 1, with each number underlined in its category's colour, and a bought upgrade says how much of each a refund gives back
 - **Refunds:** an upgrade can be refunded at any time for exactly the points that were paid for it, unless another one the player has requires it
 - **What can be bought:** any upgrade the player can use, except the Basic ones (Re-roll, Achievements and Barter), any that require those, and Hold. Basic upgrades have no category to pay from. An upgrade's requirements must be bought with Mastery first
 
