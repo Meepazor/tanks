@@ -152,7 +152,7 @@ Each upgrade also has _modes_ in upgrades.json, written like its category: T = t
 
 An upgrade can also have a "ships" part in upgrades.json, which replaces its name, description or limits in the Ships mode:
 
-- Tunnel is Dive, Extra Shovels is Extra Air Tanks and Earthquake is Tidal Wave
+- Tunnel is Dive, Extra Shovels is Extra Oxygen and Earthquake is Tidal Wave
 - More Bullets, Bullet Hell, Big Bullet, Many Grand Bullets, Salvage and Armed Decoy have double the bullets, one for each gun
 
 An upgrade never appears in the Shop, or on enemies, in a mode it isn't for. Setting its modes to "" turns it off completely. If its modes are changed, saved runs in a mode it is no longer for lose it when they are loaded and the player gets its starting cost back.

@@ -1,42 +1,46 @@
-"""Mastery: points earned by beating boss levels, kept between runs and spent on upgrades to start each run with."""
+"""Mastery: points earned by beating boss levels, kept between runs and spent on upgrades to start each run with.
+
+Each mode has its own points and upgrades."""
 import json
 import os
 
 from . import saves
-from .modes import MODES
-from .upgrades import BY_ID, BY_NAME, CATEGORIES, UPGRADES, available, cats
+from .modes import MODES, reword
+from .upgrades import BY_ID, BY_NAME, CATEGORIES, UPGRADES, available, cats, for_mode, in_mode
 
 
-def buyable(u):
-    """Can Mastery buy it? It needs a category to pay from, and so does everything it requires."""
-    return (bool(cats(u)) and not set("BE") & set(u["category"]) and u.get("modes", MODES) != ""
-            and u["cost"] >= len(cats(u)) and all(buyable(BY_ID[i]) for i in u["requires"]))
+def buyable(u, mode):
+    """Can Mastery buy it? It needs a category to pay from and to be in this mode, and so does everything it requires."""
+    return (bool(cats(u)) and not set("BE") & set(u["category"]) and in_mode(u, mode)
+            and u["cost"] >= len(cats(u)) and all(buyable(BY_ID[i], mode) for i in u["requires"]))
 
 
-# in alphabetical order, as the Mastery screen lists them
-CHOICES = [u["internal_name"] for u in sorted(UPGRADES, key=lambda u: u["name"].lower()) if buyable(u)]
+def shown_name(u, mode):
+    return reword(for_mode(u, mode)["name"], mode)
 
 
-class Mastery:
+# for each mode, in alphabetical order, as the Mastery screen lists them
+CHOICES = {mode: [u["internal_name"] for u in sorted(UPGRADES, key=lambda u: shown_name(u, mode).lower()) if buyable(u, mode)]
+           for mode in MODES}
+
+
+class AllMastery(dict):
+    """Every mode's Mastery, by its letter, and the file they are kept in."""
+
     def __init__(self):
-        self.earned = dict.fromkeys(CATEGORIES, 0)     # in total, including points that have been spent
-        self.bought = []                  # (upgrade, {category: points paid}) for each copy, oldest first
+        super().__init__((mode, Mastery(mode, self.save)) for mode in MODES)
         self.save_failed = False
         try:
             found = json.loads(self.file.read_text(encoding="utf-8"))
-            self.earned = {c: max(0, int(found["earned"].get(c, 0))) for c in CATEGORIES}
-            for item in found["bought"]:
-                self.keep(item["name"], {c: int(n) for c, n in item["paid"].items()})
+            if "earned" in found.keys():  # from before each mode had its own, when nearly all runs were in tanks
+                found = {"T": found}
+            for mode in MODES:
+                if mode in found:
+                    self[mode].read(found[mode])
         except FileNotFoundError:
             pass                          # nothing earned yet
         except (OSError, ValueError, LookupError, TypeError, AttributeError):
             self.set_aside()
-
-    def keep(self, name, paid):
-        """Add a copy from the file. One that can't be bought any more is left out, which gives its points back."""
-        if (name in CHOICES and available(BY_NAME[name], self.owned) and set(paid) <= set(CATEGORIES)
-                and all(0 < n <= self.points(c) for c, n in paid.items())):
-            self.bought.append((name, paid))
 
     @property
     def file(self):
@@ -51,7 +55,8 @@ class Mastery:
 
     def save(self):
         """Write a temporary file, then swap it in, so a crash never leaves half of one."""
-        data = {"earned": self.earned, "bought": [{"name": name, "paid": paid} for name, paid in self.bought]}
+        data = {mode: {"earned": m.earned, "bought": [{"name": name, "paid": paid} for name, paid in m.bought]}
+                for mode, m in self.items()}
         temporary = self.file.with_name("mastery.tmp")
         try:
             self.file.parent.mkdir(parents=True, exist_ok=True)
@@ -60,6 +65,26 @@ class Mastery:
             self.save_failed = False
         except OSError:
             self.save_failed = True       # it still works until the game is closed
+
+
+class Mastery:
+    """One mode's points and what they have bought. `save` is called after every change."""
+
+    def __init__(self, mode, save):
+        self.mode, self.save = mode, save
+        self.earned = dict.fromkeys(CATEGORIES, 0)     # in total, including points that have been spent
+        self.bought = []                  # (upgrade, {category: points paid}) for each copy, oldest first
+
+    def read(self, found):
+        self.earned = {c: max(0, int(found["earned"].get(c, 0))) for c in CATEGORIES}
+        for item in found["bought"]:
+            self.keep(item["name"], {c: int(n) for c, n in item["paid"].items()})
+
+    def keep(self, name, paid):
+        """Add a copy from the file. One that can't be bought any more is left out, which gives its points back."""
+        if (name in CHOICES[self.mode] and available(BY_NAME[name], self.owned) and set(paid) <= set(CATEGORIES)
+                and all(0 < n <= self.points(c) for c, n in paid.items())):
+            self.bought.append((name, paid))
 
     # ---- points ----
     def points(self, category):
@@ -109,7 +134,7 @@ class Mastery:
                 and all(1 <= n <= self.points(c) for c, n in paid.items()))
 
     def can_buy(self, name, paid):
-        return bool(name in CHOICES and paid and available(BY_NAME[name], self.owned) and self.pays(name, paid))
+        return bool(name in CHOICES[self.mode] and paid and available(BY_NAME[name], self.owned) and self.pays(name, paid))
 
     def buy(self, name, paid):
         if not self.can_buy(name, paid):

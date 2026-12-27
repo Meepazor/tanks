@@ -1,6 +1,8 @@
 """Wall layouts, drawn by hand in layouts.txt."""
 from . import SETTINGS
+from .wording import phrase
 
+FILE = "settings/layouts.txt"
 WIDTH, HEIGHT = 16, 12
 CORNERS = ((1, 1), (WIDTH - 2, 1), (1, HEIGHT - 2), (WIDTH - 2, HEIGHT - 2))
 
@@ -15,13 +17,13 @@ class Layout:
     def check(self):
         """What is wrong with the drawing, or None."""
         if len(self.rows) != HEIGHT:
-            return f"needs {HEIGHT} rows, but has {len(self.rows)}"
+            return phrase("problems.layout_rows", needed=HEIGHT, rows=len(self.rows))
         for number, row in enumerate(self.rows, 1):
             if len(row) != WIDTH:
-                return f"row {number} needs {WIDTH} characters, but has {len(row)}"
+                return phrase("problems.layout_width", row=number, needed=WIDTH, width=len(row))
         floor = self.tiles(".")                  # as if every ? became a wall
         if not floor.issuperset(CORNERS):
-            return "the four tiles that are one in from each corner must be clear"
+            return phrase("problems.layout_corners")
         seen, stack = {CORNERS[0]}, [CORNERS[0]]
         while stack:
             x, y = stack.pop()
@@ -31,7 +33,7 @@ class Layout:
                     stack.append(c)
         if seen != floor:
             x, y = min(floor - seen, key=lambda c: (c[1], c[0]))
-            return f"the floor at row {y + 1}, character {x + 1} can't be reached if every ? becomes a wall"
+            return phrase("problems.layout_closed", row=y + 1, character=x + 1)
         return None
 
 
@@ -52,11 +54,11 @@ def read(text):
         elif colon and key == "from" and value.strip().isdigit():
             layouts[-1].start = int(value)
         else:
-            raise ValueError(f"settings/layouts.txt: {layouts[-1].name} has a line that isn't understood: {line}")
+            raise ValueError(phrase("problems.layout_line", file=FILE, name=layouts[-1].name, line=line))
     for layout in layouts:
         problem = layout.check()
         if problem:
-            raise ValueError(f"settings/layouts.txt: {layout.name}: {problem}")
+            raise ValueError(f"{FILE}: {layout.name}: {problem}")
     return layouts
 
 

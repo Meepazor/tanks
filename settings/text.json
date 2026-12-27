@@ -1,0 +1,262 @@
+{
+  "read_me": "The game's wording. Change the text on the right of each colon, not the names on the left. Words in {curly brackets} are filled in by the game, so keep them. Upgrades, goals, bosses and so on have their wording in their own files.",
+  "general": {
+    "title": "Tank Roguelike",
+    "new_run": "New Run",
+    "past_saves": "Past Saves",
+    "to_combat": "Combat",
+    "no_upgrades": "No upgrades",
+    "enemy_tank": "Enemy tank",
+    "levels_beaten": "Levels beaten: {levels}",
+    "total_gold": "Total gold earned: {gold}G",
+    "more_pages": "More {page}/{pages}",
+    "could_not_save": "Could not save"
+  },
+  "menu": {
+    "saved_runs": "Active Runs",
+    "no_saves": "No active runs...",
+    "save_line": "Lives {lives}   Gold {gold}   Levels beaten {levels}",
+    "unreadable": "This save cannot be read"
+  },
+  "choose": {
+    "title": "Choose your mode",
+    "about_tanks": "The place to start. Drive in any direction, and aim anywhere",
+    "mastery_upgrades": "Mastery upgrades: {count}",
+    "click_or_press": "Click or press {key}",
+    "unlock_now": "Unlock Now"
+  },
+  "unlock": {
+    "how": "Beat a boss from every path in one {craft} run",
+    "secret_craft": "???",
+    "hint": "{how} to unlock something",
+    "bosses_beaten": "Bosses beaten in this run: {paths}",
+    "none_yet": "none yet",
+    "unlocked": "You unlocked {mode}!",
+    "try_it": "Choose 'New Run' on the menu to try them"
+  },
+  "past": {
+    "empty": "Runs you lose are kept here",
+    "highest": "Highest Position: {position}",
+    "unreadable": "Cannot be read",
+    "facts": {
+      "levels": "Levels Beaten",
+      "gold": "Total Gold Earned",
+      "tanks": "Enemy Tanks Defeated",
+      "bosses": "Boss Tanks Defeated",
+      "highest": "Highest Position Beaten"
+    }
+  },
+  "delete": {
+    "question": "Delete save?",
+    "warning": "This cannot be undone"
+  },
+  "options": {
+    "music_volume": "Music volume",
+    "sound_volume": "Sound volume",
+    "screen_shake": "Screen shake",
+    "plane_controls": "Plane controls"
+  },
+  "controls": {
+    "combat_title": "In combat",
+    "combat": {
+      "move": ["Move", "W A S D"],
+      "aim": ["Aim", "Mouse"],
+      "shoot": ["Shoot", "Left click"],
+      "bomb": ["Bomb, or what you picked in the Shop", "Right click"],
+      "shield": ["Shield (Front Shield or Full Shield)", "Space"],
+      "shift": ["Dash, Jump, Grapple, Tunnel or Afterimage", "Shift"],
+      "push": ["Push a wall (Bulldozer)", "Move into it"],
+      "pause": ["Pause", "ESC"]
+    },
+    "combat_in_ships": {
+      "shift": ["Dash, Dive or Afterimage", "Shift"],
+      "push": ["Break ice", "Move into it twice"]
+    },
+    "planes_bank": {
+      "fly": ["Planes: fly", "W A S D"]
+    },
+    "planes_slip": {
+      "fly": ["Planes: fly forward, turn left, turn right", "W, A, D"],
+      "slide": ["Planes: slide left or right", "Q or E"]
+    },
+    "map_title": "On the map",
+    "map": {
+      "choose": ["Choose a level", "Left click"],
+      "move": ["Move around", "Drag"],
+      "zoom": ["Zoom", "Mouse wheel"]
+    },
+    "anywhere_title": "Anywhere",
+    "anywhere": {
+      "continue": ["Continue", "Enter"],
+      "back": ["Go back", "ESC"],
+      "music": ["Music on or o5ff", "M"],
+      "fullscreen": ["Fullscreen on or off", "F11 or Alt+Enter"]
+    }
+  },
+  "mastery": {
+    "about": "Earned from bosses in {craft} runs, which start with what you buy",
+    "yours": "Yours {count}",
+    "nothing_bought": "Nothing bought yet",
+    "run_in_progress": "A run in progress keeps the upgrades it started with",
+    "needs": "Needs {names}",
+    "refund_first": "To refund it, first refund {names}",
+    "refund_gives": "Refunding gives back {points}",
+    "have": "have {points}",
+    "buy": "Buy for {cost}",
+    "refund": "Refund {points}",
+    "needs_upgrade": "Needs an upgrade first",
+    "not_enough": "Not enough Mastery"
+  },
+  "tutorial": {
+    "steps": [
+      [
+        "Drive around with W, A, S and D",
+        "Aim with the mouse and left click to shoot the enemy tank"
+      ],
+      [
+        "Right click to place a bomb in front of you. It explodes after a few seconds, so get clear. Try to destroy both tanks with one bomb",
+        "Shooting a bomb sets it off early. Destroy both tanks"
+      ],
+      [
+        "This one fights back, and one hit destroys you. Dodge, hide behind walls, or shoot its bullets out of the air"
+      ]
+    ],
+    "try_again": "You were hit, so try again. {step}",
+    "progress": "Tutorial {number} of {total}",
+    "notes_title": "How a run works",
+    "notes": [
+      "Pick a level on the map. Beating it reveals the levels it leads to.",
+      "Before each new level, spend your gold in the Shop. Upgrades last for the whole run.",
+      "Enemies get stronger as you earn more gold. Hover over them in the preview to see their upgrades.",
+      "Each path has its own feature: ice, water, explosive barrels or jump pads. Hover over one in the preview to see what it does.",
+      "Every fourth Position has a boss that takes several hits and has its own attack.",
+      "You have 3 lives. If you lose one, you must beat the same level before going anywhere else.",
+      "The game saves by itself in the Shop, after a win and when you lose a life.",
+      "The map never ends, so see how far you can get!"
+    ]
+  },
+  "header": {
+    "position": "Position {position}",
+    "position_and_paths": "Position {position} {paths}",
+    "enemies": "Enemies {count}",
+    "levels_beaten": "Levels beaten {levels}",
+    "lives": "Lives {lives}",
+    "gold": "Gold {gold}"
+  },
+  "map": {
+    "keys": "Click a level   Drag: move   Wheel: zoom   ESC: menu",
+    "test_keys": "Test: B beat, G gold",
+    "position": "Position {position}",
+    "boss": "Position {position} - Boss",
+    "named_boss": "Position {position} - Boss: {name}",
+    "locked": "Locked: beat the other level leading here",
+    "enemies": "{count} enemy tanks",
+    "beaten": "Beaten - replay for new achievements",
+    "boss_upgrades": "Boss: {upgrades}",
+    "all_upgrades": "All {count}: {upgrades}",
+    "more": "+ more in the preview"
+  },
+  "preview": {
+    "goal": "Goal: {goal}",
+    "boss_upgrades": "{name} boss - {upgrades}",
+    "all_upgrades": "All {count}: {upgrades}",
+    "more": "+ more (hover)",
+    "new_walls": "New walls",
+    "earned": "Earned here: {names}",
+    "to_earn": "To earn here: {names}",
+    "to_shop": "Shop",
+    "test_keys": "Test: R new walls, G gold, T enemies",
+    "your_tank": "Your tank",
+    "friendly_tank": "Friendly tank",
+    "extra_tank": "Extra enemy tank",
+    "about_boss": "Boss: takes {hits} hits, plus any armor. {attack}",
+    "earned_here": "{name} - earned here"
+  },
+  "shop": {
+    "unlocked": "Unlocked: {names}",
+    "need_gold": "{cost}G - need gold",
+    "locked": "{cost}G - locked",
+    "your_upgrades": "Your upgrades",
+    "held": "Shop held",
+    "sell": "(sell {gold}G)",
+    "repair": "Fix {name} {cost}G x{lost}",
+    "repair_names": {"armor": "armor", "friendly": "friendly", "hull": "hull"},
+    "repair_short": "{name} {cost}G x{lost}",
+    "repair_short_names": {"armor": "Armor", "friendly": "Ally", "hull": "Hull"},
+    "reroll": "Re-roll {cost}G",
+    "rmb_choices": {"bomb": "Bomb", "wall": "Wall", "big": "Big bullet", "decoy": "Decoy", "portal": "Portals"}
+  },
+  "combat": {
+    "boss_hits": "{name}: {hits} hits",
+    "boss_one_hit": "{name}: 1 hit",
+    "hull": "Hull: {left} of {full}",
+    "rmb": "RMB: {action}",
+    "rmb_actions": {
+      "bomb": "bomb",
+      "explode": "explode bomb",
+      "wall": "wall ({left})",
+      "big": "big bullet ({left})",
+      "decoy": "decoy ({left})",
+      "portal": "portal ({left})"
+    },
+    "shield": "Space: shield {state}",
+    "shift": "Shift: {action}",
+    "shift_actions": {
+      "dash": "dash {state}",
+      "jump": "jump ({left})",
+      "grapple": "grapple {state}",
+      "tunnel": "tunnel ({left})",
+      "come_up": "come up",
+      "afterimage": "afterimage {state}"
+    },
+    "ready": "ready",
+    "used": "used",
+    "push_wall": "Push wall ({left})",
+    "pause": "ESC: Pause",
+    "protect": "Protect: {seconds}s   Base: {hits}",
+    "survive": "Survive: {seconds}s",
+    "destroy": "Command post: {hits}",
+    "collect": "Gears: {count} of {total}"
+  },
+  "paused": {
+    "leaving_tutorial": "Leaving ends the tutorial",
+    "leaving_run": "Leaving goes back to your last save",
+    "keys": "ESC: resume    Q: menu"
+  },
+  "died": {
+    "base": "Base destroyed",
+    "tank": "Tank destroyed",
+    "lives_left": "{lives} lives left",
+    "one_life_left": "1 life left",
+    "keys": "Enter: try again"
+  },
+  "won": {
+    "title": "Level cleared",
+    "rewards": {"level": "Level cleared", "tanks": "Enemy tanks", "bosses": "Boss bonus"},
+    "no_rewards": "No new rewards",
+    "mastery": "Mastery: {points}",
+    "gold": "Gold: {gold}G",
+    "revealed": "Levels revealed: {count}",
+    "keys": "Enter: map"
+  },
+  "over": {
+    "title": "You lose",
+    "keys": "Enter: menu"
+  },
+  "problems": {
+    "upgrade_limits": "{file}: {name} needs {needed} limits, numbered from 1",
+    "upgrade_modes": "{file}: the modes of {name} can only be T (tanks), P (planes) and S (ships)",
+    "layout_rows": "needs {needed} rows, but has {rows}",
+    "layout_width": "row {row} needs {needed} characters, but has {width}",
+    "layout_corners": "the four tiles that are one in from each corner must be clear",
+    "layout_closed": "the floor at row {row}, character {character} can't be reached if every ? becomes a wall",
+    "layout_line": "{file}: {name} has a line that isn't understood: {line}",
+    "save_version": "not a save this version can read",
+    "save_mode": "an unknown mode",
+    "save_path": "a path on the map is damaged",
+    "save_beaten": "a beaten level is missing",
+    "save_current": "the current level is missing",
+    "save_goal": "a level's goal is damaged",
+    "save_level": "a level is damaged"
+  }
+}

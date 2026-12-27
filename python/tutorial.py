@@ -2,32 +2,18 @@
 import math
 
 from .core import TILE, Combat, Grid, Level
+from .wording import phrase
 
-# walls, the player's tile, enemy tiles, whether the enemies fight back, and [text, what completes it] in order
+# walls, the player's tile, enemy tiles, whether the enemies fight back, and what completes each step in order. None is
+# beating the level. The text of the steps is in text.json
 STAGES = (
     {"walls": [(7, 2), (7, 3), (7, 8), (7, 9)], "player": (2, 5), "enemies": [(13, 5)], "fights": False,
-     "steps": (("Drive around with W, A, S and D", lambda c, driven: driven > 3 * TILE),
-               ("Aim with the mouse and left click to shoot the enemy tank", None))},
+     "steps": (lambda c, driven: driven > 3 * TILE, None)},
     {"walls": [(5, 3), (5, 4), (10, 7), (10, 8)], "player": (2, 9), "enemies": [(12, 3), (13, 3)], "fights": False,
-     "steps": (("Right click to place a bomb in front of you. It explodes after a few seconds, so get clear. "
-                "Try to destroy both tanks with one bomb", lambda c, driven: bool(c.bombs)),
-               ("Shooting a bomb sets it off early. Destroy both tanks", None))},
+     "steps": (lambda c, driven: bool(c.bombs), None)},
     {"walls": [(5, 4), (5, 5), (5, 6), (10, 4), (10, 5), (10, 6), (7, 9), (8, 9), (7, 2), (8, 2)], "player": (2, 5),
      "enemies": [(13, 5)], "fights": True,
-     "steps": (("This one fights back, and one hit destroys you. Dodge, hide behind walls, or shoot its bullets "
-                "out of the air", None),)},
-)
-
-RUN_NOTES = (
-    "Pick a level on the map. Beating it reveals the levels it leads to.",
-    "Before each new level, spend your gold in the Shop. Upgrades last for the whole run.",
-    "Enemies get stronger as you earn more gold. Hover over them in the preview to see their upgrades.",
-    "Each path has its own feature: ice, water, explosive barrels or jump pads. Hover over one in the preview "
-    "to see what it does.",
-    "Every fourth Position has a boss that takes several hits and has its own attack.",
-    "You have 3 lives. If you lose one, you must beat the same level before going anywhere else.",
-    "The game saves by itself in the Shop, after a win and when you lose a life.",
-    "The map never ends, so see how far you can get!",
+     "steps": (None,)},
 )
 
 
@@ -52,12 +38,13 @@ class Stage:
 
     @property
     def text(self):
-        return ("You were hit, so try again. " if self.again else "") + self.steps[self.step][0]
+        step = phrase(f"tutorial.steps.{self.number}.{self.step}")
+        return phrase("tutorial.try_again", step=step) if self.again else step
 
     def update(self):
         p = self.combat.player
         self.driven += math.dist(self.last, (p.x, p.y))
         self.last = p.x, p.y
-        done = self.steps[self.step][1]
+        done = self.steps[self.step]
         if done and done(self.combat, self.driven):
             self.step += 1

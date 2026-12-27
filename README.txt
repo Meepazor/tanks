@@ -5,20 +5,21 @@ Run:    python main.py
 
 Screen:     F11 or Alt+Enter switches fullscreen, and the game remembers it. Retro pixel is sharpest at 960x720, 1920x1080, 2560x1440 and 3840x2160.
 Music:      M turns it on or off. There are three tunes: menus, combat and bosses.
-Options:    volumes, music, screen shake, fullscreen and plane controls, from the menu or while paused. They are kept in saves/options.json,
+Options:    volumes, music, screen shake, fullscreen and plane controls, from the menu or while paused. They are kept in saves/options.json with the look,
             which then replaces "volume", "music_volume" and "fullscreen" in settings/settings.json.
-Menu:       play the tutorial, see the controls, start a new run, load or delete a saved one, or look at Past Saves (lost runs)
+Menu:       New run picks a mode: tanks, planes or ships. You can also load or delete a saved run, look at Past Saves (lost runs), play the
+            tutorial, see the controls, or switch between the Retro and Toy looks at the top right
 Saving:     automatic at the start of each shop and whenever a level is won or a life is lost.
             Quitting at any other time goes back to the last of these. Files are in saves/.
 Flow:       map -> level preview -> shop -> combat -> rewards -> map
             (the first level and replays skip the shop; losing a life goes back to that level's preview)
 Ships:      a third mode, unlocked by beating a boss from each category in one plane run, or with the
-            button on the menu.
-Planes:     a second mode, unlocked by losing a run after beating a boss from each category, or with the
-            button on the menu. How planes steer is chosen in Options. The unlock is kept in saves/unlocks.json;
+            button on the page where you choose a mode.
+Planes:     a second mode, unlocked by beating a boss from each category in one tank run, or with the
+            button on the page where you choose a mode. How planes steer is chosen in Options. The unlock is kept in saves/unlocks.json;
             delete that file to lock it again
 Mastery:    beating a boss level for the first time in a run earns 1 point for each of its paths. Spend them from the
-            menu on upgrades that every new run starts with, or refund them. Kept in saves/mastery.json; delete it to start again
+            menu on upgrades that new runs start with, or refund them. Each mode has its own points and upgrades. Kept in saves/mastery.json; delete it to start again
 Map:        click a level, drag to move, wheel to zoom. ? marks a level where two paths
             merge and only one of them has been beaten. Esc in the preview goes back.
 Goals:      a flag on the map marks a level that is won some other way than destroying every enemy. Hover over it, or over
@@ -47,6 +48,8 @@ settings/
         enemies_share_upgrades: true gives every normal enemy in a level the same upgrades, false gives each its own.
             It only affects levels revealed after it is changed. Bosses always have their own
     layouts.txt        the wall layouts, drawn in text. The rules for changing them are at the top of the file
+    text.json          the wording of the screens, tutorial and messages. Change the text on the right of each colon, and keep the
+        {words in curly brackets}, which the game fills in. Longer text may not fit its button
     goals.json         the goal for each path (A attack, D defence, S speed, U utility)
         enabled: false turns off just that goal
         amount: seconds, hits or gears, plus per_position for each Position, up to most
@@ -92,25 +95,26 @@ settings/
             turn_degrees: how fast the player turns, each second     slide_speed: % of the plane's speed, for Q and E
         enemy_turn_degrees: the same for how fast enemy planes are drawn turning
         ignores: level features planes aren't affected by (ice, water, launchers)
-        unlock_button: false hides the button on the menu     words: what is said instead of tank, drive and so on
+        unlock_button: false hides its Unlock now button     about: its text when choosing a mode     words: what is said instead of tank, drive and so on
     ships.json         the Ships mode
         speed, bullet_speed, length, width: % of a tank's     hits: how many a ship takes
         repair_cost: gold for each hit in the Shop     max_bullets: use an even number, as each shot is two
         turn_degrees, enemy_turn_degrees: how fast ships turn, each second
-        mines_explode_on_touch: false makes ships stop at sea mines instead     unlock_button, words: as for planes
+        mines_explode_on_touch: false makes ships stop at sea mines instead     unlock_button, about, words: as for planes
     achievements.json  names and descriptions
     font.json, sprites.json  pixel font and artwork
 
 python/
     core.py      combat and AI          upgrades.py  shop and rewards
     levelmap.py  the branching level map    saves.py  save files and Past Saves
-    gfx.py       retro pixel look       toy.py       toy box look (chosen at the start of each run)
+    gfx.py       retro pixel look       toy.py       toy box look (chosen on the menu)
     canvas.py    fits the screens to the window's size
     modes.py     the Planes and Ships modes' settings, words and unlocks    mastery.py  points kept between runs
     goals.py     level goals other than destroying every enemy
     layouts.py   reads the wall layouts and builds levels from them
     terrain.py   places ice, water, barrels and jump pads
     effects.py   shake, debris and tracks   ground.py    draws the floor and keeps it
-    bosses.py    the bosses' special moves  tutorial.py  the tutorial's levels and text
+    bosses.py    the bosses' special moves  tutorial.py  the tutorial's levels
     audio.py     sounds and music       options.py   the Options screen's settings
+    wording.py   reads text.json
     __init__.py  where the settings and save folders are

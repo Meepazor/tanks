@@ -30,7 +30,7 @@ class SmoothFont:
 
 
 class ToyStyle:
-    name = "Toy box"
+    name = "toy"
 
     def __init__(self, art):
         self.art, self.ui = art, art["ui_toy"]

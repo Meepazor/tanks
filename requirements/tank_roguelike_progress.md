@@ -18,7 +18,7 @@ These percentages are judgements based on the code, the design documents and sim
 | Level variety                   | 25%          | 70%    | Eight wall layouts, and four themed paths, each with its own feature, colours and level goal. Bosses still fight on ordinary levels                          |
 | Bosses                          | 15%          | 50%    | Four bosses with their own attacks, but a long run will repeat them, and none changes as it is damaged except the Mother Tank                                |
 | Art, sound and feel             | 25%          | 40%    | Shake, debris, trails and three tunes. The art is still simple shapes, and the sounds are basic                                                              |
-| Reasons to come back            | 15%          | 50%    | Planes and Ships are unlocked by playing, and Mastery from bosses buys permanent starting upgrades. Runs still have no ending                                |
+| Reasons to come back            | 15%          | 50%    | Planes and Ships are unlocked by playing, and each has its own Mastery, which buys permanent starting upgrades. Runs still have no ending                    |
 | Teaching, options and controls  | 20%          | 65%    | Tutorial, controls page and options. No key rebinding or controller support                                                                                  |
 
 The overall figure isn't a plain average. Content, presentation and balance count for more, as they take most of the work in a finished game.
@@ -57,6 +57,7 @@ The combat rules don't depend on pygame, so the drawing could be moved to the gr
 | 27 December 2026 | 50–55% | First balance pass, and Mastery that carries over between runs |
 | 27 December 2026 | 55% | Four level goals, and an option for enemies to share upgrades |
 | 27 December 2026 | 55% | Eight wall layouts, which take level variety from 60% to 70% |
+| 27 December 2026 | 55% | Separate Mastery for each mode, and a simpler start menu |
 
 ## Updating this file
 

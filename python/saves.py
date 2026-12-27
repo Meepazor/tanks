@@ -10,6 +10,7 @@ from .goals import BY_KIND as GOALS_BY_KIND
 from .levelmap import LevelMap
 from .modes import MODES
 from .upgrades import BY_NAME, CATEGORIES, Offer, Run, achievement_order, in_mode, limit
+from .wording import phrase
 
 FOLDER = GAME / "saves"    # runs in progress; lost runs go in saves/past
 VERSION = 1
@@ -27,8 +28,8 @@ class SaveError(Exception):
 class Save:
     """A run in progress and where to pick it up."""
 
-    def __init__(self, name, started, style, run, level_map, node, lost=None, in_shop=False):
-        self.name, self.started, self.style = name, started, style
+    def __init__(self, name, started, run, level_map, node, lost=None, in_shop=False):
+        self.name, self.started = name, started
         self.run, self.map, self.node, self.lost, self.in_shop = run, level_map, node, lost, in_shop
 
 
@@ -70,7 +71,7 @@ def write(folder, name, root):
 def read(folder, name, tag):
     root = ET.parse(folder / f"{name}.xml").getroot()
     if root.tag != tag or int(root.get("version")) > VERSION:
-        raise ValueError("not a save this version can read")
+        raise ValueError(phrase("problems.save_version"))
     return root
 
 
@@ -132,7 +133,7 @@ def read_mode(e):
     """Saves from before the Ships mode only say whether the run is in the Planes mode."""
     mode = e.get("mode") or "TP"[e.get("planes") == "1"]
     if mode not in tuple(MODES):
-        raise ValueError("an unknown mode")
+        raise ValueError(phrase("problems.save_mode"))
     return mode
 
 
@@ -158,7 +159,7 @@ def reseed(rng):
 # ---- runs in progress ----
 def save(s):
     root = ET.Element("save", version=str(VERSION), started=s.started.isoformat(timespec="seconds"),
-                      style=s.style, at="shop" if s.in_shop else "map")
+                      at="shop" if s.in_shop else "map")
     write_run(root, s.run)
     write_map(root, s.map, s.node, s.lost)
     write(FOLDER, s.name, root)
@@ -170,7 +171,7 @@ def load(name):
         run = read_run(root.find("run"))
         level_map, node, lost = read_map(root.find("map"), run.mode)
         run.beaten = {n.level.key for n in level_map.nodes if n.beaten}
-        return Save(name, datetime.fromisoformat(root.get("started")), root.get("style"),
+        return Save(name, datetime.fromisoformat(root.get("started")),
                     run, level_map, node, lost, root.get("at") == "shop")
     except DAMAGED as error:
         raise SaveError(str(error)) from error
@@ -243,7 +244,7 @@ def read_map(e, mode):
         position = int(item.get("position"))
         parents = [(int(p.get("node")), p.get("category")) for p in item.findall("parent")]
         if any(uid < 0 or category not in tuple(CATEGORIES) for uid, category in parents):
-            raise ValueError("a path on the map is damaged")
+            raise ValueError(phrase("problems.save_path"))
         node = level_map.add(position, float(item.get("angle")), parents)
         if position == len(level_map.rings):
             level_map.rings.append([])
@@ -252,12 +253,12 @@ def read_map(e, mode):
         if item.find("level") is not None:
             node.level = read_level(item.find("level"), node, mode)
         elif node.beaten:
-            raise ValueError("a beaten level is missing")
+            raise ValueError(phrase("problems.save_beaten"))
     level_map.start = level_map.nodes[0]
     current = level_map.nodes[int(e.get("current"))]
     lost = level_map.nodes[int(e.get("lost"))] if e.get("lost") else None
     if not current.level or (lost and not lost.level):
-        raise ValueError("the current level is missing")
+        raise ValueError(phrase("problems.save_current"))
     return level_map, current, lost
 
 
@@ -283,19 +284,19 @@ def read_level(e, node, mode="T"):
     level.goal = e.get("goal")            # missing when every enemy must be destroyed, and from older saves
     level.spared = int(e.get("spared", "0"))
     if level.goal and level.goal not in GOALS_BY_KIND:
-        raise ValueError("a level's goal is damaged")
+        raise ValueError(phrase("problems.save_goal"))
     if not CFG["level_goals"]:
         level.goal = None
     if level.goal in ("protect", "destroy"):
         level.post = cell_from(e.get("post"))
         if not level.grid.is_open(level.post):
-            raise ValueError("a level's goal is damaged")
+            raise ValueError(phrase("problems.save_goal"))
         level.grid.water.add(level.post)
     level.enemies = [(cell_from(t.get("cell")), int(t.get("shape")), t.get("boss") == "1", enemy_upgrades(t, mode))
                      for t in e.findall("enemy")]
     tanks = [level.player_cell] + [cell for cell, _, _, _ in level.enemies]
     if len(tanks) < 2 or not all(level.grid.is_open(c) for c in tanks):
-        raise ValueError("a level is damaged")
+        raise ValueError(phrase("problems.save_level"))
     return level
 
 

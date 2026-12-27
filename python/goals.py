@@ -4,6 +4,7 @@ import math
 import random
 
 from . import SETTINGS
+from .wording import phrase
 
 GOALS = json.loads((SETTINGS / "goals.json").read_text(encoding="utf-8"))      # by category
 BY_KIND = {g["kind"]: g for g in GOALS.values()}
@@ -71,9 +72,11 @@ def status(combat):
     kind = combat.goal
     left = max(0, math.ceil(combat.goal_amount - combat.time))
     if kind == "protect":
-        return f"Protect: {left}s   Base: {combat.post.hits_left}"
+        return phrase("combat.protect", seconds=left, hits=combat.post.hits_left)
     if kind == "survive":
-        return f"Survive: {left}s"
+        return phrase("combat.survive", seconds=left)
     if kind == "destroy":
-        return f"Command post: {combat.post.hits_left}"
-    return f"Gears: {combat.goal_amount - len(combat.gears)} of {combat.goal_amount}" if kind else ""
+        return phrase("combat.destroy", hits=combat.post.hits_left)
+    if kind == "collect":
+        return phrase("combat.collect", count=combat.goal_amount - len(combat.gears), total=combat.goal_amount)
+    return ""

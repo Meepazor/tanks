@@ -116,9 +116,9 @@ Normally a level is won by destroying every enemy. Each level that isn't the fir
 
 | Category | Goal | How it is won | How it scales |
 |---|---|---|---|
-| Attack | Protect the base | The base is still standing after X seconds | X = 15 + P, up to 45. The base takes 10 + P/2 hits. For ships, which fire two bullets, it takes 3 x (8 + P/2) + 2 |
-| Defence | Destroy the command post | It is destroyed | It takes 6 + P/2 hits, up to 14 |
-| Speed | Survive | Y seconds pass | Y = 15 + P, up to 45 |
+| Attack | Protect the base | The base is still standing after X seconds | X = 15 + P, up to 45. The base takes 9 + P/2 hits. For ships, which fire two bullets, it takes 2 x (8 + P/2) + 1 |
+| Defence | Destroy the command post | It is destroyed | It takes 7 + P/2 hits, up to 14 |
+| Speed | Survive | Y seconds pass | Y = 20 + P, up to 45 |
 | Utility | Collect the gears | Every gear is picked up by touching it | 3 + 0.3P gears, up to 8 |
 
 - These levels have 1 more enemy than usual
@@ -221,7 +221,7 @@ A second mode, identical to the main one except that the player and all enemies 
 - Each upgrade says in upgrades.json which modes it is in. Oil Trail is only for tanks
 - Bulldozer works when the plane faces a wall to within 30 degrees, as it is rarely exactly straight
 
-It is unlocked when the player loses a run in which they beat at least one boss from each category (a merged level counts for both of its categories). Until then, the _You lose_ screen hints at this and shows which categories' bosses were beaten. There is also a button on the start menu that unlocks it straight away. Once unlocked it stays unlocked, and the start menu has a _New plane run_ button.
+It is unlocked as soon as the player has beaten a boss from each category in one tank run (a merged level counts for both of its categories). Until then, the _You lose_ screen hints at this and shows which categories' bosses were beaten. There is also a button on the _Choose your mode_ page that unlocks it straight away. Once unlocked it stays unlocked.
 
 The numbers and words are in planes.json.
 
@@ -241,10 +241,10 @@ A third mode where everyone sails a ship. It works like the main one except:
     - **Land** (Defence) is as above
     - **Sea mines** (Attack) work like explosive barrels, but also go off when a ship touches them
     - **Whirlpools** (Utility) spin any ship that enters for 0.5 seconds, then throw it up to 2.5 tiles in a random direction. It can't act until it stops, but it can be hit. They count as walls when checking that the whole level can be reached, and enemies steer around them
-- Jump, Extra Springs, Heavy Landing, Grapple, Bulldozer, Extra Fuel and Oil Trail aren't in this mode. Tunnel becomes Dive, Extra Shovels becomes Extra Air Tanks and Earthquake becomes Tidal Wave
+- Jump, Extra Springs, Heavy Landing, Grapple, Bulldozer, Extra Fuel and Oil Trail aren't in this mode. Tunnel becomes Dive, Extra Shovels becomes Extra Oxygen and Earthquake becomes Tidal Wave
 - Everything on screen that mentions tanks mentions ships instead
 
-It is unlocked as soon as the player has beaten a boss from each category in one plane run. The _You lose_ screen hints at this, and there is a button on the start menu that unlocks it straight away. The numbers and words are in ships.json, and the level features are in the "ships" parts of terrain.json.
+It is unlocked in the same way as Planes, but in one plane run. The _You lose_ screen hints at this, and there is a button on the _Choose your mode_ page that unlocks it straight away. The numbers and words are in ships.json, and the level features are in the "ships" parts of terrain.json.
 
 ### 5. Basic Combat Controls
 
@@ -260,16 +260,21 @@ Other controls may be unlocked by upgrades, in which case the control is display
 
 UI will be fairly simple and the tanks will be a very simple design, stylised very lightly on _Wii Tanks_, but not enough that it just looks like _Wii Tanks_.
 
-The player picks a visual style at the start of each run: _Retro pixel_ or _Toy box_.
+A switch at the top of the start menu picks the visual style: _Retro pixel_ or _Toy box_. It is remembered, and applies to the whole game, including saved runs.
 
-The start menu also has:
+_New run_ is a large button across the start menu. It opens the _Choose your mode_ page, with a card for each of Tanks, Planes and Ships. A locked mode's card shows only a question mark and how to unlock it, not its name or icons. The text is the same for both, "Beat a boss from every path in one ... run", with _tank_ for Planes and _plane_ for Ships (or _???_ until Planes is unlocked).
 
+The row of buttons below it has:
+
+- **Past Saves:** the runs the player has lost
 - **Tutorial:** three small levels that teach moving and shooting, bombs, and fighting an enemy that shoots back, then a page about how a run works. Losing restarts that level, and nothing is saved
 - **Controls:** every control, including those unlocked by upgrades
 - **Mastery:** see 6.1
 - **Options:** music volume, sound volume, music on or off, screen shake on or off, fullscreen, and plane controls once planes are unlocked. These are remembered
 
 Controls and Options can also be opened while the game is paused.
+
+The wording of the screens, tutorial and messages is in text.json. Upgrades, achievements, goals, bosses, level features and modes have theirs in their own files.
 
 #### Impact effects
 
@@ -279,13 +284,14 @@ Explosions, destroyed tanks and broken walls shake the screen and throw out debr
 
 Mastery is earned in a run but kept between runs, so losing or deleting a run never takes it away. It is kept in mastery.json, beside the saves.
 
-- **Earning:** the first time the player beats a boss level in a run, they get 1 Mastery for each of the level's categories, so a merged level gives 1 of both. Replays give nothing. Every mode shares the same points
-- **Spending:** the Mastery screen on the start menu sells upgrades for the player's starting tank. 1 Mastery is worth 1 gold, and each copy of a repeatable upgrade costs 1 more than the last, as in the Shop
+- **Earning:** the first time the player beats a boss level in a run, they get 1 Mastery for each of the level's categories, so a merged level gives 1 of both. Replays give nothing
+- **Separate for each mode:** Tanks, Planes and Ships each have their own points and upgrades. Points go to the mode of the run they were earned in, and only runs in that mode start with what they buy. Buttons at the top of the Mastery screen switch between the unlocked modes
+- **Spending:** the Mastery screen on the start menu sells upgrades for the player's starting tank, plane or ship. 1 Mastery is worth 1 gold, and each copy of a repeatable upgrade costs 1 more than the last, as in the Shop
 - **Two categories:** the player chooses how much of each category's Mastery to pay, with at least 1 of each. The list shows the split, such as 3 + 1, with each number underlined in its category's colour, and a bought upgrade says how much of each a refund gives back
 - **Refunds:** an upgrade can be refunded at any time for exactly the points that were paid for it, unless another one the player has requires it
-- **What can be bought:** any upgrade the player can use, except the Basic ones (Re-roll, Achievements and Barter), any that require those, and Hold. Basic upgrades have no category to pay from. An upgrade's requirements must be bought with Mastery first
+- **What can be bought:** any upgrade the player can use in that mode, except the Basic ones (Re-roll, Achievements and Barter), any that require those, and Hold. Basic upgrades have no category to pay from. An upgrade's requirements must be bought with Mastery first
 
-Every new run starts with these upgrades, apart from any that aren't for its mode. In a run:
+Every new run starts with the upgrades bought for its mode. In a run:
 
 - They count as owned, so the next copy in the Shop costs more
 - They can't be sold for gold

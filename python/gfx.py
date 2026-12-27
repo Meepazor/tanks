@@ -351,7 +351,7 @@ def shell_at(shell):
 
 class PixelStyle:
     """Everything that makes the retro pixel look. toy.py has the same methods."""
-    name = "Retro pixel"
+    name = "retro"
     U = TILE / 16                    # game units covered by one art pixel
 
     def __init__(self, art):

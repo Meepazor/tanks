@@ -6,7 +6,9 @@ import re
 
 from . import SETTINGS
 from .modes import MODES, SHIPS
+from .wording import phrase
 
+FILE = "settings/upgrades.json"
 UPGRADES = json.loads((SETTINGS / "upgrades.json").read_text())
 BY_NAME = {u["internal_name"]: u for u in UPGRADES}
 BY_ID = {u["id"]: u for u in UPGRADES}
@@ -49,10 +51,9 @@ def check_limits():
         shown = [int(n) for n in re.findall(r"{(\d+)}", u["description"])]
         needed = max([LIMITS_NEEDED.get(u["internal_name"], 0), *shown])
         if len(limits) < needed or 0 in shown:
-            raise ValueError(f"settings/upgrades.json: {u['name']} needs {needed} limits, numbered from 1")
+            raise ValueError(phrase("problems.upgrade_limits", file=FILE, name=u["name"], needed=needed))
         if set(u.get("modes", MODES)) - set(MODES):
-            raise ValueError(f"settings/upgrades.json: the modes of {u['name']} can only be T (tanks), "
-                             "P (planes) and S (ships)")
+            raise ValueError(phrase("problems.upgrade_modes", file=FILE, name=u["name"]))
 
 
 check_limits()
@@ -398,10 +399,10 @@ class Run:
     def reward(self, level_key, enemies, bosses, start_gold, scraps, achieved):
         rows = []
         if level_key not in self.beaten:
-            rows.append(("Level cleared", 1))
-            rows.append(("Enemy tanks", enemies))
+            rows.append((phrase("won.rewards.level"), 1))
+            rows.append((phrase("won.rewards.tanks"), enemies))
             if bosses:
-                rows.append(("Boss bonus", bosses))
+                rows.append((phrase("won.rewards.bosses"), bosses))
             extra = self.count("money_money_money") * limit("money_money_money")
             if self.count("interesting"):
                 extra += min(limit("interesting", 3),
