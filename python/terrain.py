@@ -8,16 +8,28 @@ from . import SETTINGS
 TERRAIN = json.loads((SETTINGS / "terrain.json").read_text(encoding="utf-8"))
 KINDS = {t["kind"]: t for t in TERRAIN.values() if isinstance(t, dict) and "kind" in t}
 SKY = {t["planes"]["kind"]: t["planes"] for t in KINDS.values() if "planes" in t}     # only in the Planes mode
+SEA = {t["ships"]["kind"]: t["ships"] for t in KINDS.values()}                        # what each becomes in Ships
 
 
 def limit(kind, number=1):
     """One of a feature's limits, counted from 1."""
-    return (KINDS.get(kind) or SKY[kind])["limits"][number - 1]
+    return (KINDS.get(kind) or SKY.get(kind) or SEA[kind])["limits"][number - 1]
 
 
-def themes(categories):
+def in_mode(feature, mode):
+    """A feature as it is in a mode: the Ships mode has its own version of each."""
+    return feature | feature["ships"] if mode == "S" else feature
+
+
+def looks(mode):
+    """kind -> the feature that says how those tiles look."""
+    return {kind: in_mode(feature, mode) for kind, feature in KINDS.items()}
+
+
+def themes(categories, mode="T"):
     """One look for each category. A merged level has two, one for each half."""
-    return [TERRAIN[c]["theme"] for c in categories if c in TERRAIN] or [TERRAIN["basic"]["theme"]]
+    chosen = [TERRAIN[c] for c in categories if c in TERRAIN] or [TERRAIN["basic"]]
+    return [t["theme"] | (t["ships"]["theme"] if mode == "S" else {}) for t in chosen]
 
 
 def features(categories):
@@ -78,10 +90,11 @@ def patches(rng, feature, cells, used, tanks, wanted, fits=lambda c: True):
     return placed
 
 
-def lay(level):
+def lay(level, ships=False):
     """Choose the tiles for a level's features: {kind: set of cells}.
 
-    They come from the level's key, so they are the same every time and saves need not hold them."""
+    They come from the level's key, so they are the same every time and saves need not hold them.
+    In the Ships mode, whirlpools also count as walls when checking that everywhere can be reached."""
     found = {kind: set() for kind in KINDS}
     chosen = features(level.categories)
     if not chosen:
@@ -100,7 +113,7 @@ def lay(level):
         return False
 
     for feature in chosen:
-        solid = feature["kind"] in ("water", "barrels")
+        solid = feature["kind"] in ("water", "barrels") or ships and feature["kind"] == "launchers"
         wanted = round(amount(feature, level) * len(cells))
         placed = patches(rng, feature, cells, used, tanks, wanted, *([still_joined] if solid else []))
         found[feature["kind"]] = placed

@@ -143,11 +143,19 @@ Below is a table of the possible upgrades:
 - no E or F = Can be got by either
 - R = Repeatable (can be acquired more than once)
 
-Each upgrade also has _modes_ in upgrades.json, written like its category: T = tanks and P = planes. Every upgrade is in both modes ("TP") except:
+Each upgrade also has _modes_ in upgrades.json, written like its category: T = tanks, P = planes and S = ships. Every upgrade is in all three modes ("TPS") except:
 
-- Oil Trail (T), as planes don't touch the ground
+- Oil Trail and Bulldozer (T)
+- Tunnel (TS), as planes don't go underground
+- Jump, Extra Springs, Heavy Landing, Grapple and Extra Fuel (TP)
 
-An upgrade never appears in the Shop, or on enemies, in a mode it isn't for. If its modes are changed, saved runs in the other mode lose it when they are loaded and the player gets its starting cost back.
+An upgrade can also have a "ships" part in upgrades.json, which replaces its name, description or limits in the Ships mode:
+
+- Tunnel is Dive, Extra Shovels is Extra Air Tanks and Earthquake is Tidal Wave
+- More Bullets, Bullet Hell, Big Bullet, Many Grand Bullets, Salvage and Armed Decoy have double the bullets, one for each gun
+- Rubber Bullets need 2 hits to do 1 hit of damage, as ships already take 2 hits
+
+An upgrade never appears in the Shop, or on enemies, in a mode it isn't for. If its modes are changed, saved runs in a mode it is no longer for lose it when they are loaded and the player gets its starting cost back.
 
 The numbers inside each upgrade are its _limits_, listed in order in upgrades.json (for example `"limits": [1, 4]`). In a description, {1} is replaced by the first limit, {2} by the second, and so on. Limits that aren't in the description still work. This is what each limit controls:
 

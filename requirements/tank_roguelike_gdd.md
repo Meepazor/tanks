@@ -109,11 +109,11 @@ Enemy AI will be defined by these main parameters, where the player is not told 
     - Shoots where the player will be once the bullet gets there if the player continues on their current course
     - Shoots in the middle of the two
 - At the start of the round each enemy tank will pick a random movement pattern
-    - Moves towards the player except when less than 2 tiles away (if it moves to within 2 tiles of the player it moves randomly for 3 seconds)
-    - Moves completely randomly
+    - Moves towards the player except when less than 2 tiles away (if it moves to within 2 tiles of the player it roams for 3 seconds)
+    - Roams: picks a random spot 3 to 8 tiles away, goes there, then picks another, preferring not to turn straight round
     - Picks a random path and moves up and down that path the entire way (the path is not visible to the player)
 
-For each movement style, enemies will avoid bombs and move away if they get too close. If an enemy tank runs into another, both move randomly for 2 seconds.
+For each movement style, enemies take the straightest clear route, cutting corners where there is room, not going tile by tile. They will avoid bombs and move away if they get too close. If an enemy tank runs into another, both move randomly for 2 seconds.
 
 ### 3.3.3 Combat - Rewards
 
@@ -190,6 +190,27 @@ A second mode, identical to the main one except that the player and all enemies 
 It is unlocked when the player loses a run in which they beat at least one boss from each category (a merged level counts for both of its categories). Until then, the _You lose_ screen hints at this and shows which categories' bosses were beaten. There is also a button on the start menu that unlocks it straight away. Once unlocked it stays unlocked, and the start menu has a _New plane run_ button.
 
 The numbers and words are in planes.json.
+
+### 4.2 Ships mode
+
+A third mode where everyone sails a ship. It works like the main one except:
+
+- Land and water swap places. The floor is sea, and what is water for tanks is land, which stops ships but not bullets
+- Ships are 150% of the length and 50% of the width of a tank, and move at 75% of the speed. They steer like Quick bank planes: W, A, S and D pick the way to sail, and the ship curves round to it
+- Ships have a gun at the back and one at the front, which fire together in the same direction. The mouse aims at the middle of the two shots
+    - A ship can have 2 bullets, one for each gun, and can only shoot when both can be fired. Everything that gives more bullets gives 2 for every 1 a tank gets
+    - The two bullets count as one shot for Sniper. They don't hit each other
+    - Enemies line up one gun at a time, as both shots could otherwise pass either side of a ship that is facing them
+- Every ship takes 2 hits, after any armor, and smokes once it has taken one. The player's damage lasts between levels until it is repaired in the Shop for 1G a hit, or they lose a life. Two bullets hitting side-on are two hits
+- Level features change:
+    - **Ice** (Speed) blocks ships but not bullets. It cracks when a ship pushes into it and breaks on the second push. Ice doesn't count as blocking the way when a level is made, and enemies break through it too
+    - **Land** (Defence) is as above
+    - **Sea mines** (Attack) work like explosive barrels, but also go off when a ship touches them
+    - **Whirlpools** (Utility) spin any ship that enters for 0.5 seconds, then throw it up to 2.5 tiles in a random direction. It can't act until it stops, but it can be hit. They count as walls when checking that the whole level can be reached, and enemies steer around them
+- Jump, Extra Springs, Heavy Landing, Grapple, Bulldozer, Extra Fuel and Oil Trail aren't in this mode. Tunnel becomes Dive, Extra Shovels becomes Extra Air Tanks and Earthquake becomes Tidal Wave
+- Everything on screen that mentions tanks mentions ships instead
+
+It is unlocked as soon as the player has beaten a boss from each category in one plane run. The _You lose_ screen hints at this, and there is a button on the start menu that unlocks it straight away. The numbers and words are in ships.json, and the level features are in the "ships" parts of terrain.json.
 
 ### 5. Basic Combat Controls
 

@@ -15,7 +15,7 @@ class Effects:
         self.debris = []                 # [x, y, x speed, y speed, size, colour, seconds left, seconds in all]
         self.tracks = []                 # (x, y, direction, distance from the middle to each track)
         self.shake = self.pause = 0.0
-        self.driven = {}                 # tank -> where it last left a mark
+        self.driven = {}                 # tank -> where it last left a mark, or for a ship, some foam
 
     def add(self, name, x, y, combat, colour_of):
         """React to something that happened in combat. `colour_of` gives a tank's colour."""
@@ -31,6 +31,8 @@ class Effects:
                 colours = [colour_of(tank), colour_of(tank), *colours]
         elif name == "crumble":
             colours = [terrain.theme_at(combat.themes, cell_of(x, y), combat.grid.w)["wall"]]
+        elif name == "floe":
+            colours = [combat.looks["ice"]["colour"], combat.looks["ice"]["edge"]]
         self.shake = max(self.shake, EFFECTS["shake"].get(name, 0))
         self.pause = max(self.pause, EFFECTS["pause"].get(name, 0))
         rules = EFFECTS["debris"]
@@ -56,9 +58,23 @@ class Effects:
             if t.away or t.plane or not t.moving or len(self.tracks) >= EFFECTS["tracks"]["most"]:
                 continue
             last = self.driven.get(t)
+            if t.ship:
+                self.leave_wake(t, last)
+                continue
             if last is None or math.dist(last, (t.x, t.y)) >= EFFECTS["tracks"]["gap"]:
                 self.driven[t] = t.x, t.y
                 self.tracks.append((t.x, t.y, t.heading, t.r * 0.72))
+
+    def leave_wake(self, ship, last):
+        """Foam that spreads out from the stern and fades."""
+        rules = EFFECTS["wake"]
+        if last is None or math.dist(last, (ship.x, ship.y)) >= rules["gap"]:
+            self.driven[ship] = ship.x, ship.y
+            dx, dy = math.cos(ship.heading), math.sin(ship.heading)
+            for side in (-1, 1):
+                self.debris.append([ship.x - dx * ship.span - dy * side * 4, ship.y - dy * ship.span + dx * side * 4,
+                                    -dy * side * 22, dx * side * 22, rules["size"], rules["colour"],
+                                    rules["seconds"], rules["seconds"]])
 
     def offset(self):
         """How far the battlefield is shaken right now, in layout units."""

@@ -5,13 +5,13 @@ import random
 import re
 
 from . import SETTINGS
+from .modes import MODES, SHIPS
 
 UPGRADES = json.loads((SETTINGS / "upgrades.json").read_text())
 BY_NAME = {u["internal_name"]: u for u in UPGRADES}
 BY_ID = {u["id"]: u for u in UPGRADES}
 ACHIEVEMENTS = json.loads((SETTINGS / "achievements.json").read_text())
 CATEGORIES = "SADU"
-MODES = "TP"                           # tanks and planes
 CATEGORY_NAMES = {"S": "Speed", "A": "Attack", "D": "Defence", "U": "Utility"}
 BASICS = [u["internal_name"] for u in UPGRADES if "B" in u["category"]]
 MAX_COPIES = 10
@@ -37,24 +37,30 @@ LIMITS_NEEDED = dict.fromkeys("""
                  "drift": 2, "slipstream": 3, "rewind": 2}
 
 
+def for_mode(u, mode):
+    """An upgrade with anything that is different in the Ships mode, from its "ships" in upgrades.json."""
+    return u | u["ships"] if mode == "S" and "ships" in u else u
+
+
 def check_limits():
     """Say what is wrong with upgrades.json at once, rather than stopping in the middle of a run."""
-    for u in UPGRADES:
+    for u in UPGRADES + [for_mode(u, "S") for u in UPGRADES if "ships" in u]:
         limits = u.get("limits", [])
         shown = [int(n) for n in re.findall(r"{(\d+)}", u["description"])]
         needed = max([LIMITS_NEEDED.get(u["internal_name"], 0), *shown])
         if len(limits) < needed or 0 in shown:
             raise ValueError(f"settings/upgrades.json: {u['name']} needs {needed} limits, numbered from 1")
         if set(u.get("modes", MODES)) - set(MODES):
-            raise ValueError(f"settings/upgrades.json: the modes of {u['name']} can only be T (tanks) and P (planes)")
+            raise ValueError(f"settings/upgrades.json: the modes of {u['name']} can only be T (tanks), "
+                             "P (planes) and S (ships)")
 
 
 check_limits()
 
 
-def limit(name, number=1):
+def limit(name, number=1, mode="T"):
     """One of an upgrade's limits, counted from 1. An upgrade missing from upgrades.json has no effect."""
-    return BY_NAME[name]["limits"][number - 1] if name in BY_NAME else 0
+    return for_mode(BY_NAME[name], mode)["limits"][number - 1] if name in BY_NAME else 0
 
 
 def describe(u):
@@ -71,9 +77,9 @@ def cats(u):
     return [c for c in u["category"] if c in CATEGORIES]
 
 
-def in_mode(u, planes):
-    """Can it be used in this mode? One without "modes" can be used in both."""
-    return MODES[bool(planes)] in u.get("modes", MODES)
+def in_mode(u, mode):
+    """Can it be used in this mode? One without "modes" can be used in all of them."""
+    return mode in u.get("modes", MODES)
 
 
 def repeatable(u):
@@ -109,10 +115,10 @@ def enemy_can_take(u, owned):
     return not (u.get("needs_bombertank") and not owned.get("bombertank"))
 
 
-def roll_enemy_upgrades(budget, level_cats, rng, planes=False):
+def roll_enemy_upgrades(budget, level_cats, rng, mode="T"):
     owned, spent = {}, 0
     while True:
-        pool = [u for u in UPGRADES if in_mode(u, planes) and enemy_can_take(u, owned)]
+        pool = [u for u in UPGRADES if in_mode(u, mode) and enemy_can_take(u, owned)]
         themed = [u for u in pool if set(cats(u)) & set(level_cats)]
         if not themed or rng.random() < 0.5 ** len(level_cats):
             choices, weights = pool, [u.get("enemy_weight", 1) for u in pool]
@@ -151,7 +157,8 @@ class Run:
         self.free_rerolls = 0
         self.lost_armor = self.lost_friendlies = 0       # copies destroyed in combat and not restored
         self.scouted = 0               # Scout re-rolls used since the last new level was beaten
-        self.planes = 0                # 1 for a run in the Planes mode
+        self.mode = "T"                # tanks, "P" for planes or "S" for ships
+        self.hull_lost = 0.0           # hits a ship has taken and not repaired
         self.rmb = "bomb"
         self.element = None            # "fire", "frost" or "lightning", once one is owned
         self.shift = None              # one of SHIFT_UPGRADES, once one is owned
@@ -182,7 +189,7 @@ class Run:
 
     def shop_pool(self):
         return [u for u in UPGRADES if "E" not in u["category"] and "B" not in u["category"]
-                and in_mode(u, self.planes) and available(u, self.owned)]
+                and in_mode(u, self.mode) and available(u, self.owned)]
 
     def pick_row1(self):
         pool = self.shop_pool()
@@ -198,7 +205,7 @@ class Run:
         for i in range(3):
             if self.offers[i] and self.offers[i].sold:
                 continue
-            basic = in_mode(BY_NAME[BASICS[i]], self.planes) and not self.count(BASICS[i])
+            basic = in_mode(BY_NAME[BASICS[i]], self.mode) and not self.count(BASICS[i])
             name = BASICS[i] if basic else self.pick_row1()
             self.offers[i] = Offer(name) if name else None
         for i in range(3, 6):
@@ -273,6 +280,17 @@ class Run:
         self.owned[name] = self.count(name) + 1
         if name == "friendly":
             self.add_friendly()
+        return True
+
+    def can_repair(self):
+        return self.hull_lost > 0 and self.gold >= SHIPS["repair_cost"]
+
+    def repair(self):
+        """Ships only: get one hit back."""
+        if not self.can_repair():
+            return False
+        self.gold -= SHIPS["repair_cost"]
+        self.hull_lost = max(0.0, self.hull_lost - 1)
         return True
 
     def reroll_cost(self):

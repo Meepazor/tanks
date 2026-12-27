@@ -31,10 +31,8 @@ def prepare(tank, level, rng):
 def resize(tank):
     """The Mother Tank gets smaller with every hit."""
     scale = MOTHER_SIZES[min(tank.armour, len(MOTHER_SIZES) - 1)]
-    tank.size = core.CFG["tank_size"] * core.CFG["tank_scale"] * scale * \
-        (1 - core.limit("smaller_tank") / 100) ** tank.ups.get("smaller_tank", 0)
-    tank.r = tank.size / 2
-    tank.half = min(tank.r, core.TILE / 2 - 2)
+    tank.set_size(core.CFG["tank_size"] * core.CFG["tank_scale"] * scale *
+                  (1 - core.limit("smaller_tank") / 100) ** tank.ups.get("smaller_tank", 0))
 
 
 def act(combat, tank, dt):
@@ -113,7 +111,7 @@ def update_shells(combat, dt):
         for c in [c for c in combat.barrels if core.dist_to(shell, core.centre(c)) <= shell.radius + core.TILE / 2]:
             combat.set_off(c, shell.owner)
         for t in combat.tanks:           # walls are no help, and it can hit other enemies too
-            if t is shell.owner or t.away or core.dist(t, shell) > shell.radius + t.r * 0.5:
+            if t is shell.owner or t.away or t.gap_to(shell.x, shell.y) > shell.radius + t.girth * 0.5:
                 continue
             if t.shield:                 # as with bombs, the shield breaks and takes the blast
                 covered = combat.covers(t, shell.x, shell.y)
@@ -130,7 +128,7 @@ def ram(combat, tank, dt):
         if tank.special > 0 or tank.helpless:
             return False
         targets = [t for t in combat.visible_foes(tank) if core.dist(t, tank) > 1.5 * core.TILE
-                   and combat.grid.line_clear((tank.x, tank.y), (t.x, t.y), tank.half)]
+                   and combat.grid.line_clear((tank.x, tank.y), (t.x, t.y), tank.girth if tank.ship else tank.half)]
         if not targets:
             return False
         target = min(targets, key=lambda t: core.dist(t, tank))
@@ -140,6 +138,7 @@ def ram(combat, tank, dt):
     angle, warning = tank.charge
     tank.heading = tank.aim = angle
     tank.moving, tank.vx, tank.vy = False, 0.0, 0.0
+    combat.make_space(tank)
     if warning > 0:                      # standing still with its path shown
         tank.charge[1] -= dt
         return True
@@ -148,7 +147,7 @@ def ram(combat, tank, dt):
     if cold:
         speed *= cold[1]
     x, y = tank.x + math.cos(angle) * speed * dt, tank.y + math.sin(angle) * speed * dt
-    if not combat.grid.box_free(x, y, tank.half):
+    if not combat.fits(tank, x, y):
         smash(combat, tank, x, y)
         crash(combat, tank)
         return True
@@ -169,16 +168,16 @@ def ram(combat, tank, dt):
 
 def smash(combat, tank, x, y):
     """Destroy the walls it ran into. The edges of the level always hold."""
-    size, half = core.TILE, tank.half
-    for cx in range(int((x - half) // size), int((x + half - 1e-6) // size) + 1):
-        for cy in range(int((y - half) // size), int((y + half - 1e-6) // size) + 1):
-            cell = cx, cy
-            if cell in combat.barrels:
-                combat.set_off(cell, tank)
-            elif cell in combat.grid.walls or cell in combat.grid.temp:
-                combat.grid.walls.discard(cell)
-                combat.grid.temp.pop(cell, None)
-                combat.events.append(("crumble", *core.centre(cell)))
+    for cell in combat.grid.cells_under(x, y, *tank.box()):
+        if cell in combat.barrels:
+            combat.set_off(cell, tank)
+        elif cell in combat.grid.ice:
+            del combat.grid.ice[cell]
+            combat.events.append(("floe", *core.centre(cell)))
+        elif cell in combat.grid.walls or cell in combat.grid.temp:
+            combat.grid.walls.discard(cell)
+            combat.grid.temp.pop(cell, None)
+            combat.events.append(("crumble", *core.centre(cell)))
 
 
 def crash(combat, tank):
@@ -191,8 +190,7 @@ def crash(combat, tank):
 # ---- Mother Tank ----
 def drop_small(combat, tank):
     small = combat.spawn(tank, {})
-    small.size *= limit("mother_tank", 2)
-    small.r = small.half = small.size / 2
+    small.set_size(small.size * limit("mother_tank", 2))
 
 
 def hit(combat, tank):

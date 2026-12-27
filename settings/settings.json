@@ -19,6 +19,7 @@
   "starting_gold": 3,
   "enemy_fire_delay": [1.4, 2.6],
   "enemy_start_delay": 1.5,
+  "enemy_roam_tiles": [3, 8],
   "enemy_turret_turn_degrees": 160,
   "enemies_avoid_hitting_allies": true,
   "window": [960, 720],

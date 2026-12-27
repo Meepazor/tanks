@@ -17,10 +17,10 @@ from python.core import CFG, TILE, Combat, centre
 from python.effects import Effects
 from python.levelmap import LevelMap
 from python.options import Options
-from python.planes import PLANES, Unlocks, reword
+from python.modes import MODE_NAMES, PLANES, SHIPS, Unlocks, reword
 from python.toy import ToyStyle
 from python.tutorial import RUN_NOTES, STAGES, Stage
-from python.upgrades import (ACHIEVEMENTS, BY_NAME, CATEGORY_NAMES, REPAIRS, UPGRADES, Run, cats, describe, limit,
+from python.upgrades import (ACHIEVEMENTS, BY_NAME, CATEGORY_NAMES, REPAIRS, UPGRADES, Run, cats, describe, for_mode, limit,
                              repeatable, roman)
 
 ART = json.loads((SETTINGS / "tanks.json").read_text())
@@ -45,6 +45,10 @@ PLANE_MOVES = {                        # for each choice in the options
     "bank": (("Planes: fly", "W A S D"),),
     "slip": (("Planes: fly forward, turn left, turn right", "W, A, D"), ("Planes: slide left or right", "Q or E")),
 }
+SHIP_MOVES = {                         # what is different on the Controls page
+    "Dash, Jump, Grapple, Tunnel or Afterimage": ("Dash, Dive or Afterimage", "Shift"),
+    "Push a wall (Bulldozer)": ("Break ice", "Move into it twice"),
+}
 OWNED_PER_PAGE = 21                    # upgrades listed in the shop: 7 rows of 3
 
 
@@ -57,10 +61,10 @@ def theme_name(categories):
     return " / ".join(CATEGORY_NAMES[c] for c in categories) or "Basic"
 
 
-def upgrade_label(name, n):
+def upgrade_label(name, n, mode="T"):
     """'Faster Shots', then 'Faster Shots II' and so on."""
     # a Past Save can list an upgrade that is no longer in upgrades.json
-    shown = BY_NAME[name]["name"] if name in BY_NAME else name.replace("_", " ").title()
+    shown = for_mode(BY_NAME[name], mode)["name"] if name in BY_NAME else name.replace("_", " ").title()
     return shown + (f" {roman(min(n, 10))}" if n > 1 else "")
 
 
@@ -165,16 +169,23 @@ class Game:
 
     # ---- look ----
     @property
-    def flying(self):
-        """Is this screen about a run in the Planes mode?"""
+    def mode(self):
+        """The mode of the run this screen is about: T, P or S, as in upgrades.json."""
         if self.state == "past_detail":
-            return self.past_shown.planes
+            return self.past_shown.mode
         if self.state in MENU_STATES and self.state != "style" and self.back != "paused":
-            return False
-        return self.state not in ("menu", "past", "learned") and bool(self.run_state.planes)
+            return "T"
+        return "T" if self.state in ("menu", "past", "learned") else self.run_state.mode
 
     def say(self, message):
-        return reword(message) if self.flying else message
+        return reword(message, self.mode)
+
+    def label(self, name, n):
+        return upgrade_label(name, n, self.mode)
+
+    def upgrade(self, name):
+        """An upgrade's name, description and so on, for this run's mode."""
+        return for_mode(BY_NAME[name], self.mode)
 
     @property
     def ui(self):
@@ -247,15 +258,20 @@ class Game:
             self.open_map()
 
     # ---- run flow ----
-    def unlock_planes(self):
-        self.unlocks.unlock_planes()
+    def unlock_from_run(self, before, after):
+        """Beating a boss from every path in a run of one mode unlocks the next. Returns whether it just did."""
+        self.bossed = self.map.boss_categories()
+        if self.run_state.mode != before or len(self.bossed) < len(CATEGORY_NAMES) or self.unlocks.has(after):
+            return False
+        self.unlocks.unlock(after)
+        return True
 
-    def new_run(self, planes=False):
+    def new_run(self, mode="T"):
         self.started = datetime.now()
         self.save_name, self.save_failed = saves.new_name(self.started), False
         self.run_state = Run(CFG["player_lives"], gold=CFG["starting_gold"])
-        self.run_state.planes = int(planes)
-        self.map = LevelMap(self.run_state.enemy_budget, planes=planes)
+        self.run_state.mode = mode
+        self.map = LevelMap(self.run_state.enemy_budget, mode=mode)
         self.lost = None                  # the level that must be retried after losing a life
         self.map_zoom = 1.0
         self.select(self.map.start)
@@ -323,14 +339,12 @@ class Game:
             # after the rewards, so new levels are built from the updated total
             self.revealed = self.map.beat(self.node, run.enemy_budget)
             self.lost = None
+            self.unlocked_now = self.unlock_from_run("P", "S")
         else:
             run.lives -= 1
             self.lost = self.node
             if run.lives <= 0:
-                self.bossed = self.map.boss_categories()
-                self.unlocked_now = len(self.bossed) == len(CATEGORY_NAMES) and not self.unlocks.planes
-                if self.unlocked_now:
-                    self.unlock_planes()
+                self.unlocked_now = self.unlock_from_run("T", "P")
             if run.lives <= 0:            # before You Lose is shown, so closing the game cannot undo it
                 try:
                     saves.retire(self.as_save())
@@ -549,7 +563,7 @@ class Game:
             self.tutorial.update()
         self.track_timer -= dt
         if self.track_timer <= 0 and any(t.moving for t in self.combat.tanks):
-            self.audio.play("engine" if self.combat.planes else "track")
+            self.audio.play({"P": "engine", "S": "wash"}.get(self.combat.mode, "track"))
             self.track_timer = 0.14
         self.effects.update(dt, self.combat)
         if self.combat.result:
@@ -583,8 +597,8 @@ class Game:
     def draw_world(self, area):
         p, laser = self.combat.player, []
         if self.state == "play" and self.run_state.count("laser_sight") and p.alive and not p.away:
-            path = self.combat.sight()
-            laser = [(x, y) for x, y, _ in path[2::3]]
+            for gun in range(len(self.combat.guns(p))):
+                laser += [(x, y) for x, y, _ in self.combat.sight(gun)[2::3]]
         dx, dy = self.effects.offset() if self.state == "play" and self.options.shake else (0, 0)
         shaken = (area[0] + dx, area[1] + dy, area[2], area[3])
         scale, x, y = self.style.show_world(self.canvas, shaken, self.combat, self.effects, laser)
@@ -611,7 +625,7 @@ class Game:
             self.header("")
         boss = next((t for t in self.combat.enemies if t.kind and t.alive), None)
         if boss:
-            message = f"{bosses.BY_NAME[boss.kind]['name']}: {boss.armour + 1} hit" + ("s" if boss.armour else "")
+            message = f"{bosses.BY_NAME[boss.kind]['name']}: {boss.hits_left} hit" + ("s" if boss.hits_left > 1 else "")
             message = self.say(message)
             self.text(message, (W - 12 - self.small.size(message)[0], 11), self.small, (255, 130, 210), shadow=True)
         self.draw_world((6, 40, W - 12, H - 76))
@@ -620,6 +634,8 @@ class Game:
                  "decoy": f"decoy ({p.decoys_left})", "portal": f"portal ({p.portals_left})"}
         if self.run_state.count("remote_detonator") and sum(b.owner is p and not b.barrel for b in self.combat.bombs) >= p.max_bombs:
             names["bomb"] = "explode bomb"
+        if p.ship:
+            parts.append(f"Hull: {math.ceil(p.hull)} of {p.full_hull:g}")
         parts.append("RMB: " + names[p.rmb])
         if p.shield_kind:
             parts.append("Space: shield " + ("ready" if p.shield_ready else "used"))
@@ -699,7 +715,7 @@ class Game:
     def draw_map_tooltip(self, node):
         lines = [(f"Position {node.position}" + self.boss_title(node), self.ui["gold"]),
                  (theme_name(node.categories), WHITE)]
-        lines += [((f.get("planes", f) if self.flying else f)["name"], f["theme"]["border"])
+        lines += [(self.feature(f)["name"], f["theme"]["border"])
                   for f in terrain.features(node.categories)]
         if not node.level:
             lines.append(("Locked: beat the other level leading here", WHITE))
@@ -710,7 +726,7 @@ class Game:
             if self.run_state.count("scout"):
                 looks = ART["enemy_colours"]
                 for _, shape, boss, ups in node.level.enemies:
-                    names = ", ".join(upgrade_label(n, k) for n, k in ups.items()) or "No upgrades"
+                    names = ", ".join(self.label(n, k) for n, k in ups.items()) or "No upgrades"
                     colour = mix(looks[shape % len(looks)]["body"], WHITE, 0.35)
                     for line in self.wrap(("Boss: " if boss else "") + names, self.small, 460):
                         lines.append((line, colour))
@@ -735,10 +751,10 @@ class Game:
         row_height = min(96, 196 // max(1, (len(shown) + 2) // 3))
         for i, t in enumerate(shown):
             x, y = 14 + (i % 3) * 316, 462 + (i // 3) * row_height
-            self.style.tank_icon(self.canvas, gfx.look_of(ART, t), x + 15, y + 15, plane=t.plane)
+            self.style.tank_icon(self.canvas, gfx.look_of(ART, t), x + 15, y + 15, craft=t.craft)
             if t.boss:                # gold frame marks the boss
                 self.canvas.frame(self.ui["gold"], (x - 7, y - 7, 44, 44), 3)
-            ups = ", ".join(BY_NAME[n]["name"] + (f" x{k}" if k > 1 else "") for n, k in t.ups.items())
+            ups = ", ".join(self.upgrade(n)["name"] + (f" x{k}" if k > 1 else "") for n, k in t.ups.items())
             name = bosses.BY_NAME[t.kind]["name"] if t.kind else "Enemy tank"
             lines = self.wrap((f"{name} boss - " if t.kind else "") + (ups or "No upgrades"), self.small, 268)
             room = max(1, row_height // 16 - 1)    # leave a gap between rows
@@ -769,23 +785,28 @@ class Game:
                 "Extra enemy tank" if t.extra else bosses.BY_NAME[t.kind]["name"] if t.kind else "Enemy tank"
             self.hovers.append(((wx + t.x * scale - r, wy + t.y * scale - r, r * 2, r * 2), name, t.ups, self.about_boss(t)))
         for feature in terrain.features(self.level.categories):       # and so do the level's own features
-            sky = feature.get("planes")
+            sky = feature.get("planes") if self.mode == "P" else None
             tiles = [(c, sky) for c in self.combat.sky[sky["kind"]]] if sky else []
             for c, feature in tiles + [(c, feature) for c in self.combat.terrain[feature["kind"]]]:
                 x, y = centre(c)
                 self.hovers.append(((wx + (x - TILE / 2) * scale, wy + (y - TILE / 2) * scale, TILE * scale, TILE * scale),
-                                    feature["name"], {}, self.about_feature(feature)))
+                                    terrain.in_mode(feature, self.mode)["name"], {}, self.about_feature(feature)))
         self.draw_tooltip()
 
+    def feature(self, feature):
+        """A path's feature as it is in this run's mode."""
+        return feature.get("planes", feature) if self.mode == "P" else terrain.in_mode(feature, self.mode)
+
     def about_feature(self, feature):
-        if self.flying and "plane_description" in feature:
+        feature = terrain.in_mode(feature, self.mode)
+        if self.mode == "P" and "plane_description" in feature:
             feature = feature | {"description": feature["plane_description"]}
         return describe(feature)
 
     def about_boss(self, tank):
         if not tank.kind:
             return ""
-        return f"Boss: takes {1 + CFG['boss_extra_hits']} hits, plus any armor. {describe(bosses.BY_NAME[tank.kind])}"
+        return f"Boss: takes {CFG['boss_extra_hits'] + math.ceil(tank.full_hull)} hits, plus any armor. {describe(bosses.BY_NAME[tank.kind])}"
 
     def draw_tooltip(self):
         scale, ox, oy = self.view
@@ -800,7 +821,7 @@ class Game:
         if about:
             entries.append([(line, (255, 170, 225)) for line in self.wrap(about, self.small, 420)])
         for key, count in upgrades.items():
-            u = BY_NAME[key]
+            u = self.upgrade(key)
             heading = u["name"] + (f" x{count}" if count > 1 else "")
             entries.append([(heading, self.ui["gold"])]
                            + [(line, WHITE) for line in self.wrap(describe(u), self.small, 420)])
@@ -840,7 +861,7 @@ class Game:
         if not offer:
             self.panel(rect)
             return
-        u = BY_NAME[offer.name]
+        u = self.upgrade(offer.name)
         colours = [ART["category_colours"][c] for c in cats(u)] or [(150, 150, 150)]
         affordable = run.can_buy(i)
         self.panel(rect, (170, 166, 180) if offer.sold else self.ui["card"],
@@ -849,7 +870,7 @@ class Game:
         self.style.corners(self.canvas, rect, colours[0], colours[-1])
         middle = x + 150
         n = run.count(offer.name) + (0 if offer.sold else 1)
-        title = upgrade_label(offer.name, n) if repeatable(u) and offer.name not in ("hold", "extra_life") else u["name"]
+        title = self.label(offer.name, n) if repeatable(u) and offer.name not in ("hold", "extra_life") else u["name"]
         self.text(title, (middle, y + 19), self.title, BLACK, centred=True)
         label = " / ".join(CATEGORY_NAMES[c] for c in cats(u)) or "Basic"
         self.text(label, (middle, y + 39), self.small, (112, 104, 130), centred=True)
@@ -870,12 +891,18 @@ class Game:
         can_sell = run.count("barter")
         title = "Shop held" if run.holding else "Your upgrades"
         self.text(title + (f" (sell {limit('barter'):g}G)" if can_sell else ""), (14, 458), colour=self.ui["muted"])
-        x = 306
-        for name, label in (("tank_armor", "Fix armor"), ("friendly", "Fix friendly")):
-            if run.restorable(name):     # one click restores one
-                self.button((x, 453, 238, 24), f"{label} {limit(REPAIRS[name][0]):g}G x{run.restorable(name)}",
-                            lambda name=name: run.restore(name), run.can_restore(name), font=self.small)
-                x += 244
+        fixes = []                       # each click restores one
+        for name, label in (("tank_armor", "armor"), ("friendly", "friendly")):
+            if run.restorable(name):
+                fixes.append((label, limit(REPAIRS[name][0]), run.restorable(name),
+                              lambda name=name: run.restore(name), run.can_restore(name)))
+        if run.hull_lost:
+            fixes.append(("hull", SHIPS["repair_cost"], math.ceil(run.hull_lost), run.repair, run.can_repair()))
+        x, width = 306, 238 if len(fixes) < 3 else 156
+        for label, cost, lost, action, able in fixes:
+            label = f"Fix {label}" if len(fixes) < 3 else {"friendly": "Ally"}.get(label, label.title())
+            self.button((x, 453, width, 24), f"{label} {cost:g}G x{lost}", action, able, font=self.small)
+            x += width + 6
         owned = [(n, k) for n, k in run.owned.items() if k]
         pages = max(1, math.ceil(len(owned) / OWNED_PER_PAGE))
         self.owned_page = min(self.owned_page, pages - 1)      # selling can empty the last page
@@ -888,7 +915,7 @@ class Game:
             x, y, w, h = rect = (14 + (j % 3) * 314, 484 + (j // 3) * 26, 304, 22)
             sellable = run.can_sell(name)
             self.canvas.fill(self.ui["button"] if sellable else self.ui["panel"], rect)
-            label = upgrade_label(name, k)
+            label = self.label(name, k)
             self.text(label, (x + 8, y + (h - self.small.size(label)[1]) / 2), self.small)
             if sellable:
                 self.buttons.append((rect, lambda name=name: run.sell(name)))
@@ -896,7 +923,7 @@ class Game:
             self.button((14, H - 46, 150, 36), f"Re-roll {run.reroll_cost():g}G", run.reroll,
                         run.gold >= run.reroll_cost())
         rmb = {"bomb": "Bomb", "wall": "Wall", "big": "Big bullet", "decoy": "Decoy", "portal": "Portals"}
-        shift = {name: BY_NAME[name]["name"] for name in run.shift_options()}
+        shift = {name: self.upgrade(name)["name"] for name in run.shift_options()}
         element = {name: name.title() for name in run.element_options()}
         self.draw_choice((172, 206), "RMB", "rmb", run.rmb_options(), rmb)
         self.draw_choice((386, 186), "Shift", "shift", run.shift_options(), shift)
@@ -948,7 +975,7 @@ class Game:
             if save:
                 run = save.run
                 self.text(when(save.started), (98, y + 11), self.title)
-                self.text(("Planes   " if run.planes else "") + f"Lives {run.lives}   Gold {run.gold:g}   Levels beaten {run.levels_completed}",
+                self.text((MODE_NAMES[run.mode] + "   " if run.mode != "T" else "") + f"Lives {run.lives}   Gold {run.gold:g}   Levels beaten {run.levels_completed}",
                           (98, y + 34), self.small, ui["muted"])
                 self.button((W - 312, y + 12, 104, 34), "Load", lambda name=name: self.load_run(name))
             else:
@@ -959,10 +986,11 @@ class Game:
         self.button((404, 140, 152, 48), "Tutorial", self.start_tutorial)
         self.button((566, 140, 152, 48), "Controls", lambda: self.open_screen("controls"))
         self.button((728, 140, 152, 48), "Options", lambda: self.open_screen("options"))
-        if self.unlocks.planes:
-            self.button((80, 200, 314, 48), "New plane run", lambda: self.new_run(planes=True))
-        elif PLANES["unlock_button"]:
-            self.button((80, 200, 314, 48), "Unlock planes", self.unlock_planes)
+        for x, mode, craft, name in ((80, "P", PLANES, "plane"), (404, "S", SHIPS, "ship")):
+            if self.unlocks.has(mode):
+                self.button((x, 200, 314, 48), f"New {name} run", lambda mode=mode: self.new_run(mode))
+            elif craft["unlock_button"]:
+                self.button((x, 200, 314, 48), f"Unlock {name}s", lambda mode=mode: self.unlocks.unlock(mode))
         self.draw_confirm()
 
     def draw_past(self):
@@ -979,8 +1007,8 @@ class Game:
                 self.text(when(past.started), (x, y + 32), self.title, ui["gold"], centred=True)
                 self.text(f"Levels beaten: {past.levels}", (x, y + 74), centred=True)
                 self.text(f"Highest Position: {self.highest(past)}", (x, y + 102), centred=True)
-                if past.planes:
-                    self.text("Planes", (x, y + 130), centred=True, colour=ui["muted"])
+                if past.mode != "T":
+                    self.text(MODE_NAMES[past.mode], (x, y + 130), centred=True, colour=ui["muted"])
                 self.buttons.append((rect, lambda past=past: self.show_past(past)))
             else:
                 self.text(name, (x, y + 32), self.small, centred=True)
@@ -1006,7 +1034,7 @@ class Game:
             self.text(str(value), (W - 90 - self.font.size(str(value))[0], y))
         self.panel((60, 306, W - 120, 336))
         self.text("Upgrades", (90, 326), self.title, ui["gold"])
-        labels = [upgrade_label(n, k) for n, k in past.upgrades.items()] or ["None"]
+        labels = [self.label(n, k) for n, k in past.upgrades.items()] or ["None"]
         for i, label in enumerate(labels):
             self.text(label, (90 + i % 3 * 268, 356 + i // 3 * 17), self.small)
         self.button((60, H - 58, 130, 36), "Back", self.open_past_again)
@@ -1028,7 +1056,7 @@ class Game:
         colour = self.ui["background"]
         if self.state in MENU_STATES or self.state == "map":
             return colour
-        looks = terrain.themes(self.level.categories)
+        looks = terrain.themes(self.level.categories, self.mode)
         for theme in looks:
             colour = mix(colour, theme["border"], theme["tint"] / len(looks))
         return colour
@@ -1037,15 +1065,19 @@ class Game:
         """The last lines of the You Lose screen, until there is nothing left to unlock."""
         if self.unlocked_now:
             return ["", "You unlocked Planes!", "Choose New plane run on the menu to try them"]
-        if self.unlocks.planes:
+        if self.unlocks.planes and self.unlocks.ships:
             return []
-        found = ", ".join(CATEGORY_NAMES[c] for c in self.bossed) or "none yet"
-        return ["", "Beat a boss from every path in one run to unlock something", f"Bosses beaten in this run: {found}"]
+        where = "plane run" if self.unlocks.planes else "run"
+        lines = ["", f"Beat a boss from every path in one {where} to unlock something"]
+        if not self.unlocks.planes or self.run_state.mode == "P":
+            found = ", ".join(CATEGORY_NAMES[c] for c in self.bossed) or "none yet"
+            lines.append(f"Bosses beaten in this run: {found}")
+        return lines
 
     def draw_options(self):
         ui, options = self.ui, self.options
         self.text("Options", (W / 2, 80), self.big, ui["gold"], centred=True, shadow=True)
-        planes = self.unlocks.planes or self.flying
+        planes = self.unlocks.planes or self.mode == "P"
         self.panel((180, 150, W - 360, 402 + 72 * planes))
         for i, (label, name) in enumerate((("Music volume", "music"), ("Sound volume", "sound"))):
             y, value = 180 + i * 72, getattr(options, name)
@@ -1076,8 +1108,10 @@ class Game:
             y += 28
             if rows[0][0] == "Move":
                 flying = PLANE_MOVES[self.options.plane_controls]
-                if self.flying:
+                if self.mode == "P":
                     rows = (*flying, *rows[1:])
+                elif self.mode == "S":
+                    rows = [SHIP_MOVES.get(action, (action, key)) for action, key in rows]
                 elif self.unlocks.planes and self.back != "paused":
                     rows = (rows[0], *flying, *rows[1:])
             for action, key in rows:
@@ -1108,7 +1142,7 @@ class Game:
             rect = (110 + i * 390, 220, 350, 300)
             self.panel(rect, style.ui["background"])
             for j, look in enumerate((ART["player"], ART["enemy_colours"][0])):
-                style.tank_icon(self.canvas, look, rect[0] + 115 + j * 120, 330, 4, self.run_state.planes)
+                style.tank_icon(self.canvas, look, rect[0] + 115 + j * 120, 330, 4, "tank" if self.mode == "T" else MODE_NAMES[self.mode][:-1].lower())
             self.text(style.name, (rect[0] + 175, 440), self.title, centred=True, shadow=True)
             self.text(f"Click or press {i + 1}", (rect[0] + 175, 480), self.small, style.ui["muted"], centred=True)
             self.buttons.append((rect, lambda style=style: self.choose_style(style)))
@@ -1158,9 +1192,11 @@ class Game:
                 lines.append(f"Gold: {run.gold:g}G")
                 if self.revealed:
                     lines.append(f"Levels revealed: {len(self.revealed)}")
+                if self.unlocked_now:
+                    lines += ["You unlocked Ships!", "Choose New ship run on the menu to try them"]
                 self.overlay("Level cleared", lines, "Enter: map")
             elif self.state == "over":
-                taken = [upgrade_label(n, k) for n, k in run.owned.items() if k]
+                taken = [self.label(n, k) for n, k in run.owned.items() if k]
                 lines = [f"Levels beaten: {run.levels_completed}", f"Total gold earned: {run.total_gold:g}G"]
                 lines += textwrap.wrap(", ".join(taken), 50)[:8]
                 self.overlay("You lose", lines + self.unlock_hint(), "Enter: menu")

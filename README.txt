@@ -12,6 +12,8 @@ Saving:     automatic at the start of each shop and whenever a level is won or a
             Quitting at any other time goes back to the last of these. Files are in saves/.
 Flow:       map -> level preview -> shop -> combat -> rewards -> map
             (the first level and replays skip the shop; losing a life goes back to that level's preview)
+Ships:      a third mode, unlocked by beating a boss from each category in one plane run, or with the
+            button on the menu.
 Planes:     a second mode, unlocked by losing a run after beating a boss from each category, or with the
             button on the menu. How planes steer is chosen in Options. The unlock is kept in saves/unlocks.json;
             delete that file to lock it again
@@ -27,12 +29,14 @@ main.py  starts the game, and holds its screens
 
 settings/
     settings.json      speeds, sizes, timings, map
+        enemy_roam_tiles: nearest and furthest an enemy picks to roam to
         map_fork_chance: chance a level leads to two more
         map_merge_share: share of merged levels
         map_ring_cap: most levels at each Position, times the Position
     tanks.json         colours and shapes
     upgrades.json      every upgrade: cost, category, modes, requirements, enemy_weight, limits
-        modes: which modes it is in: "T" tanks only, "P" planes only, "TP" both
+        modes: which modes it is in: "T" for tanks, "P" for planes, "S" for ships, or several, as in "TPS"
+        ships: a different name, description or limits for the Ships mode
         limits: the numbers it uses. {1} in a description shows the first, {2} the second
     bosses.json        the four bosses: names, descriptions and limits (the numbers they use)
         minelayer: seconds between mines, most mines, seconds to arm, trigger distance in tiles, seconds to explode
@@ -50,12 +54,16 @@ settings/
                 wind - push as % of a plane's starting speed
                 clouds - distance planes are seen from in tiles, seconds a plane shows for after shooting
         planes: an extra feature that is only in Planes mode, with the same settings (and lane_width in tiles, for wind)
+        ships: what the feature becomes in the Ships mode, and the colour of the sea
+            limits: floes (ice) - pushes to break it, seconds between pushes     sea_mines - as for barrels
+                    whirlpools - seconds spinning, most tiles thrown, speed thrown at
         colour, edge: the feature itself
         theme: floor, wall and border colours, tint (how much the background changes, 0 to 1),
                and decal, a small floor pattern drawn with x, with its colour and chance per tile
     effects.json       screen shake, pauses, debris and track marks. 0 turns any of them off
         shake: strength for each event, the most allowed, and how long the strongest takes to settle
         pause: seconds the game holds still     debris: pieces for each event, their speed, size and life
+        wake: the foam behind ships - distance between puffs, their size, how long they last and colour
         tracks: distance between marks, how dark they are, and the most kept per fight (0 for none)
     planes.json        the Planes mode
         speed, bullet_speed: % of a tank's
@@ -64,6 +72,11 @@ settings/
         enemy_turn_degrees: the same for how fast enemy planes are drawn turning
         ignores: level features planes aren't affected by (ice, water, launchers)
         unlock_button: false hides the button on the menu     words: what is said instead of tank, drive and so on
+    ships.json         the Ships mode
+        speed, bullet_speed, length, width: % of a tank's     hits: how many a ship takes
+        repair_cost: gold for each hit in the Shop     max_bullets: use an even number, as each shot is two
+        turn_degrees, enemy_turn_degrees: how fast ships turn, each second
+        mines_explode_on_touch: false makes ships stop at sea mines instead     unlock_button, words: as for planes
     achievements.json  names and descriptions
     font.json, sprites.json  pixel font and artwork
 
@@ -72,7 +85,7 @@ python/
     levelmap.py  the branching level map    saves.py  save files and Past Saves
     gfx.py       retro pixel look       toy.py       toy box look (chosen at the start of each run)
     canvas.py    fits the screens to the window's size
-    planes.py    the Planes mode's words and unlock
+    modes.py     the Planes and Ships modes' settings, words and unlocks
     terrain.py   places ice, water, barrels and jump pads
     effects.py   shake, debris and tracks   ground.py    draws the floor and keeps it
     bosses.py    the bosses' special moves  tutorial.py  the tutorial's levels and text

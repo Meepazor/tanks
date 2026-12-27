@@ -1,0 +1,17 @@
+{
+  "speed": 75,
+  "bullet_speed": 100,
+  "length": 150,
+  "width": 50,
+  "hits": 2,
+  "repair_cost": 1,
+  "max_bullets": 2,
+  "turn_degrees": 720,
+  "enemy_turn_degrees": 540,
+  "mines_explode_on_touch": true,
+  "unlock_button": true,
+  "words": {
+    "tank": "ship", "driving": "sailing", "drives": "sails", "drive": "sail", "run over": "sail over",
+    "underground": "underwater", "tunnel": "dive"
+  }
+}
