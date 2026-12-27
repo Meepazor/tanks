@@ -24,14 +24,14 @@ ELEMENTS = {"fire_bullet": "fire", "frost_bullet": "frost", "lightning_bullet": 
 # how many "limits" each upgrade needs in upgrades.json; the upgrades document says what each one is
 LIMITS_NEEDED = dict.fromkeys("""
     re_roll barter faster_shots faster_tank smaller_tank tank_armor front_shield full_shield tank_bubble
-    temporary_wall tank_engineering more_bombs many_grand_bullets bouncy_big_bullets bouncy_bullets
+    temporary_wall tank_engineering more_bombs many_grand_bullets bouncy_big_bullets bouncy_bullets rubber_bullets
     more_bullets bullet_hell splitting power_up money_money_money cheaper_re_rolls even_cheaper_re_rolls
     scraps friendly bombertank quick_reload longer_dash short_fuse shorter_fuse extra_life extra_springs
     grapple wrap_around bounty long_throw fire_bullet melting_point wildfire deep_freeze lingering_frost
     numbing_cold longer_arcs chain_lightning forked_lightning extra_fuel extra_shovels earthquake tunnel
     scout extra_decoys tough_decoy wrecking_ball homing_shells salvage shrapnel
-    armor_repair friendly_repair wandering_decoy armed_decoy
-""".split(), 1) | {"bigger_bombs": 2, "big_bullet": 3, "rubber_bullets": 2, "interesting": 2, "free_re_rolls": 2,
+    armor_repair friendly_repair wandering_decoy armed_decoy achievements more_achievements
+""".split(), 1) | {"bigger_bombs": 2, "big_bullet": 3, "interesting": 3, "free_re_rolls": 2,
                  "dash": 2, "momentum": 2, "jump": 2, "heavy_landing": 2, "oil_trail": 2, "reactive_armor": 2,
                  "frost_bullet": 3, "lightning_bullet": 2, "portals": 3, "bulldozer": 2, "bounce_pads": 3,
                  "drift": 2, "slipstream": 3, "rewind": 2}
@@ -78,7 +78,7 @@ def cats(u):
 
 
 def in_mode(u, mode):
-    """Can it be used in this mode? One without "modes" can be used in all of them."""
+    """Can it be used in this mode? One without "modes" can be used in all of them, and one with "" in none."""
     return mode in u.get("modes", MODES)
 
 
@@ -100,10 +100,15 @@ def group_taken(u, owned):
                                 for n, k in owned.items())
 
 
+def most_copies(u):
+    if u["internal_name"] == "more_achievements":        # no more than it takes to unlock them all
+        left = len(ACHIEVEMENTS) - limit("achievements")
+        return max(0, min(MAX_COPIES, math.ceil(left / max(1, limit("more_achievements")))))
+    return MAX_COPIES if repeatable(u) else 1
+
+
 def available(u, owned):
-    have = owned.get(u["internal_name"], 0)
-    limit = MAX_COPIES if repeatable(u) else 1
-    return have < limit and requirements_met(u, owned)
+    return owned.get(u["internal_name"], 0) < most_copies(u) and requirements_met(u, owned)
 
 
 # ---- enemies ----
@@ -128,11 +133,18 @@ def roll_enemy_upgrades(budget, level_cats, rng, mode="T"):
         if not choices:
             return owned
         u = rng.choices(choices, weights)[0]
-        cost = u["cost"] + owned.get(u["internal_name"], 0)
+        cost = u.get("enemy_cost", u["cost"]) + owned.get(u["internal_name"], 0)
         if spent + cost > budget:
             return owned
         spent += cost
         owned[u["internal_name"]] = owned.get(u["internal_name"], 0) + 1
+
+
+def achievement_order(seed):
+    """Every achievement in a random order. It has its own generator, so the run's other luck isn't changed."""
+    order = [a["internal_name"] for a in ACHIEVEMENTS]
+    random.Random(seed).shuffle(order)
+    return order
 
 
 class Offer:
@@ -144,6 +156,7 @@ class Run:
     def __init__(self, lives, seed=None, gold=0):
         self.rng = random.Random(seed)
         self.owned = {}                # for armour and friendlies: how many you still have
+        self.started = {}              # the copies bought with Mastery, which can't be sold
         self.gold = float(gold)        # starting gold does not count as earned
         self.total_gold = 0.0
         self.lives = lives
@@ -164,6 +177,7 @@ class Run:
         self.shift = None              # one of SHIFT_UPGRADES, once one is owned
         self.beaten = set()
         self.earned_achievements = {}  # level key -> set of achievement names
+        self.achievement_order = achievement_order(seed)     # the order this run unlocks them in
 
     @property
     def enemy_budget(self):
@@ -171,6 +185,12 @@ class Run:
 
     def count(self, name):
         return self.owned.get(name, 0)
+
+    @property
+    def unlocked_achievements(self):
+        if not self.count("achievements"):
+            return []
+        return self.achievement_order[:limit("achievements") + self.count("more_achievements") * limit("more_achievements")]
 
     # ---- shop ----
     def cost(self, name):
@@ -238,7 +258,18 @@ class Run:
         if name == "hold":
             self.holding = True
             self.hold_bought += 1
-            return True
+        else:
+            self.gain(name)
+        return True
+
+    def start_with(self, names):
+        """Upgrades bought with Mastery, in the order they were bought. Any that aren't for this mode are left out."""
+        for name in names:
+            if in_mode(BY_NAME[name], self.mode) and available(BY_NAME[name], self.owned):
+                self.gain(name)
+                self.started[name] = self.started.get(name, 0) + 1
+
+    def gain(self, name):
         if name == "extra_life":
             self.lives += limit("extra_life")
             self.extra_lives_bought += 1
@@ -256,7 +287,6 @@ class Run:
             self.shift = name
         elif name in ELEMENTS and not self.element:
             self.element = ELEMENTS[name]
-        return True
 
     def add_friendly(self):
         armour = limit("tank_armor") if self.count("better_friendlies") else 0
@@ -312,6 +342,8 @@ class Run:
 
     def can_sell(self, name):
         if not self.count("barter") or not self.count(name) or name in ("extra_life", "hold"):
+            return False
+        if self.count(name) <= self.started.get(name, 0):
             return False
         if self.count(name) > 1:
             return True
@@ -372,7 +404,8 @@ class Run:
                 rows.append(("Boss bonus", bosses))
             extra = self.count("money_money_money") * limit("money_money_money")
             if self.count("interesting"):
-                extra += start_gold // max(1, limit("interesting", 2)) * limit("interesting")
+                extra += min(limit("interesting", 3),
+                             start_gold // max(1, limit("interesting", 2)) * limit("interesting"))
             extra += scraps
             if extra:
                 rows.append(("Upgrades", extra))
@@ -382,10 +415,10 @@ class Run:
             self.scouted = 0
         new = []
         if self.count("achievements"):
-            have = self.earned_achievements.setdefault(level_key, set())
-            new = [a for a in achieved if a not in have]
-            have.update(new)
+            have = self.earned_achievements.get(level_key, set())
+            new = [a for a in achieved if a not in have and a in self.unlocked_achievements]
             if new:
+                self.earned_achievements[level_key] = have | set(new)
                 rows.append(("Achievements", len(new) + len(new) // 2))
         total = sum(v for _, v in rows)
         self.gold += total

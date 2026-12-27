@@ -40,7 +40,7 @@ The number of spaces you have to move from a given level to the starting level i
 
 The size of each level is calculated as _S + ⌊P/3⌋ x 0.1S_, where _S_ is the size of the starting level and _P_ is the level's _Position_.
 
-Levels will be made up of random walls (each wall tile is 41% bigger than the standard tank) arranged in such a way that every open square can get to every other, using the following algorithm (where _N_ is the number of tanks minus 1):
+Levels will be made up of walls (each wall tile is 41% bigger than the standard tank) arranged in such a way that every open square can get to every other. 75% of levels after the first use a wall layout (see below). The rest use random walls, placed with the following algorithm (where _N_ is the number of tanks minus 1):
 
 1. Wall placed
     - Game calculates if a tank can go from every open place to every other
@@ -52,6 +52,16 @@ Levels will be made up of random walls (each wall tile is 41% bigger than the st
     - Game calculates if a tank can go from every open place to every other
     - If yes, same chance to stop as step 2, otherwise repeat this step
     - If not, revert the last wall and stop
+
+#### Wall layouts
+
+There are eight hand-drawn layouts in layouts.txt: Four rooms, Fortress, Corridors, Ring, Two halves, Pillars, Maze and Open field.
+
+- Each layout has the paths that favour it, and the first _Position_ it can appear at. A level is 3 times more likely to get a layout its path favours, but can get any of them
+- The drawing is stretched to the level's size, and flipped left to right and top to bottom at random
+- Some tiles are only walls half of the time, and 1 to 3 random walls are added on top (2 to 6 at _Positions_ 3, 5, 7, etc.), so a layout is never quite the same twice
+- Boss levels and levels with a goal use them too
+- Scout's new walls can change the layout
 
 #### Path features
 
@@ -100,6 +110,29 @@ Using the randomized map and tanks previewed when picking the level, the player 
 
 Bombs explode after 6 seconds of being placed, flashing for the last 2 seconds
 
+### 3.3.1.1 Combat - Level Goals
+
+Normally a level is won by destroying every enemy. Each level that isn't the first or a boss level has a 35% chance of a different goal, which depends on its category. A level with two categories picks one of their goals at random. P is the level's Position.
+
+| Category | Goal | How it is won | How it scales |
+|---|---|---|---|
+| Attack | Protect the base | The base is still standing after X seconds | X = 15 + P, up to 45. The base takes 8 + P/2 hits (3 times that for ships, which fire two bullets) |
+| Defence | Destroy the command post | It is destroyed | It takes 4 + P/2 hits, up to 12 |
+| Speed | Survive | Y seconds pass | Y = 15 + P, up to 45 |
+| Utility | Collect the gears | Every gear is picked up by touching it | 3 + 0.3P gears, up to 8 |
+
+- These levels have 1 more enemy than usual
+- Protect and Survive are also won by destroying every enemy. The other two aren't, but don't need any enemy to be destroyed
+- If the base is destroyed, the player loses a life, as if they had been destroyed
+- The base and command post never move, block tanks but not bullets, and can't be damaged by their own side
+- Half of the enemies go for the base, or stay near the command post
+- On Survive levels no enemy patrols a set path, as the player could just stay away from it. They move towards the player or roam
+- On Protect levels, one end of every patrol has a clear line of sight to the base. If a new wall cuts the patrol, the enemy picks another that does
+- Every enemy in the level pays gold, even if it was left standing. Past Saves only count the ones that were destroyed
+- The goal is fixed when the level is revealed. The map shows a flag on these levels, and the goal is named there, in the preview and during combat
+
+settings.json turns goals on or off and sets the chance and the extra enemies. Everything else is in goals.json, where each goal can also be turned off.
+
 ### 3.3.2 Combat - Enemy AI
 
 Enemy AI will be defined by these main parameters, where the player is not told what these are but can view during the combat
@@ -123,7 +156,7 @@ After each round the player gets coins to spend in the Shop. They get the sum of
 2. 1 gold per enemy tank
 3. 1 additional gold per enemy boss tank
 4. Any gold from upgrades
-5. 1 gold per achievement (cannot get achievements until buying the required Basic upgrade)
+5. 1 gold per achievement (the Achievements Basic upgrade unlocks 3 at random, and each More Achievements unlocks 3 more)
     1. +1 gold for every 2 achievements achieved within the same round (shown in one _Achievements_ row)
 
 If a player loses a round, they get no rewards and replaying the round starts from new (all enemy tanks return). If a player replays a round they have previously beaten, they can only get rewards from new achievements
@@ -135,6 +168,7 @@ The number of **enemy** tanks in a level is calculated as _⌊P/3⌋ + 2_, where
 Enemy tanks are the base tank + random upgrades defined by:
 
 - Each enemy tank get random upgrades assigned until the cost exceeds the total gold the player has earned from rewards (1) to (3) (call it _T_) at the point the level is revealed, then the last upgrade applied is removed
+    - With _enemies_share_upgrades_ on in settings.json, this is only done once per level, and every enemy tank except a boss gets the same upgrades. This gives the player less to remember. The preview then lists them once
     - Boss tanks are 20% larger and do the same as regular tanks except using _1.5T_, rather than _T_
     - Every boss takes 2 more hits than a normal tank, on top of any armor, and is one of the four kinds in 3.3.5
 - When picking random upgrades, each has a _0.5^C_ chance to be an entirely random upgrade (where _C_ is the number of categories associated with the Level), and the remaining chance is for the upgrade to be a random one under one of the categories of the level
@@ -232,6 +266,7 @@ The start menu also has:
 
 - **Tutorial:** three small levels that teach moving and shooting, bombs, and fighting an enemy that shoots back, then a page about how a run works. Losing restarts that level, and nothing is saved
 - **Controls:** every control, including those unlocked by upgrades
+- **Mastery:** see 6.1
 - **Options:** music volume, sound volume, music on or off, screen shake on or off, fullscreen, and plane controls once planes are unlocked. These are remembered
 
 Controls and Options can also be opened while the game is paused.
@@ -239,6 +274,23 @@ Controls and Options can also be opened while the game is paused.
 #### Impact effects
 
 Explosions, destroyed tanks and broken walls shake the screen and throw out debris, and the game holds still for a split second when a tank is destroyed (longer for a boss or the player). Tanks leave track marks. None of this changes the rules or the player's aim. The strengths are in effects.json.
+
+### 6.1 Mastery
+
+Mastery is earned in a run but kept between runs, so losing or deleting a run never takes it away. It is kept in mastery.json, beside the saves.
+
+- **Earning:** the first time the player beats a boss level in a run, they get 1 Mastery for each of the level's categories, so a merged level gives 1 of both. Replays give nothing. Every mode shares the same points
+- **Spending:** the Mastery screen on the start menu sells upgrades for the player's starting tank. 1 Mastery is worth 1 gold, and each copy of a repeatable upgrade costs 1 more than the last, as in the Shop
+- **Two categories:** the player chooses how much of each category's Mastery to pay, with at least 1 of each
+- **Refunds:** an upgrade can be refunded at any time for exactly the points that were paid for it, unless another one the player has requires it
+- **What can be bought:** any upgrade the player can use, except the Basic ones (Re-roll, Achievements and Barter), any that require those, and Hold. Basic upgrades have no category to pay from. An upgrade's requirements must be bought with Mastery first
+
+Every new run starts with these upgrades, apart from any that aren't for its mode. In a run:
+
+- They count as owned, so the next copy in the Shop costs more
+- They can't be sold for gold
+- Tank Armor and Friendly tanks can still be lost, but come back at the start of the next run
+- Buying or refunding only affects new runs, not ones in progress
 
 ### 7. Sound
 

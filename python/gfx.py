@@ -145,7 +145,7 @@ def wind_marks(combat):
 
 def drawn_tanks(combat):
     """Everything that can be seen, jumping tanks last so they are on top. Clouds hide enemies."""
-    return sorted((t for t in combat.tanks if t.team == 0 or t.cover < 0.95), key=lambda t: t.flight is not None)
+    return sorted((t for t in combat.tanks if not t.post and (t.team == 0 or t.cover < 0.95)), key=lambda t: t.flight is not None)
 
 
 def faded(img, tank):
@@ -295,6 +295,37 @@ def boss_marks(tank):
             mark(COLOURS["o"], tank.heading, -r * 0.62, across, 6)
             mark((255, 130, 210), tank.heading, -r * 0.62, across, 4)
     return marks
+
+
+PALE = (244, 244, 244)
+
+
+def post_marks(art, post):
+    """The badge and hits left on a base or command post, as (colour, x, y, radius) in game units."""
+    colour, x, y = look_of(art, post)["body"], post.x, post.y - 2
+    rings = ((15, COLOURS["o"]), (12, PALE), (8, colour), (4, PALE)) if post.team == 0 else \
+        ((15, COLOURS["o"]), (12, colour), (8, PALE), (4, colour))
+    marks = [(shown, x, y, r) for r, shown in rings]
+    most = min(10, round(post.full_hull))        # a dot for each hit, or a share of them when there are many
+    left = math.ceil(post.hull / post.full_hull * most)
+    for i in range(most):
+        across = (i - (most - 1) / 2) * 5.6
+        marks.append((COLOURS["o"], post.x + across, post.y - 30, 3.8))
+    for i in range(most):
+        across = (i - (most - 1) / 2) * 5.6
+        marks.append(((110, 240, 120) if i < left else (110, 70, 80), post.x + across, post.y - 30, 2.4))
+    return marks
+
+
+GEAR = (255, 205, 70)
+
+
+def gear_marks(gear, time):
+    """A slowly turning gear, as (colour, x, y, radius) in game units."""
+    x, y = gear
+    teeth = [(x + math.cos(a) * 11, y + math.sin(a) * 11) for a in (time * 0.8 + i * math.tau / 8 for i in range(8))]
+    return ([(COLOURS["o"], tx, ty, 5) for tx, ty in teeth] + [(COLOURS["o"], x, y, 12)]
+            + [(GEAR, tx, ty, 3) for tx, ty in teeth] + [(GEAR, x, y, 10), (COLOURS["o"], x, y, 4)])
 
 
 def charge_path(combat, tank):
@@ -502,6 +533,18 @@ class PixelStyle:
             for px, py, _ in swirls(combat, (x, y)):
                 w.fill(look["colour"], (round(px / self.U), round(py / self.U), 1, 1))
 
+    def draw_post(self, w, combat, block_at):
+        post = combat.post
+        x, y = int(post.x // TILE) * 16, int(post.y // TILE) * 16
+        colour = look_of(self.art, post)["body"]
+        w.fill(COLOURS["o"], (x, y, 16, 16))
+        w.fill(GEAR, (x + 1, y + 1, 14, 14))            # a gold frame, so it isn't taken for a wall
+        w.fill(shade(colour, -0.35), (x + 3, y + 3, 10, 10))
+        for shown, px, py, r in post_marks(self.art, post):
+            block_at(shown, px, py, 2 * round(r / self.U) if r >= 4 else max(1, round(r * 2 / self.U)))
+        for px, py, r, part in smoke(combat, post):
+            block_at(mix((60, 58, 66), (190, 190, 198), part), px, py, max(1, round(r / self.U)))
+
     def paint_track(self, surf, combat, mark):
         colour = track_colour(combat, mark)
         for a, b in track_bars(mark):
@@ -547,6 +590,10 @@ class PixelStyle:
             pygame.draw.circle(w, (62, 52, 60), (round(x / U), round(y / U)), 5 if left > 0.6 else 3)
         for x, y in combat.scraps:
             place(tile("scrap"), x, y)
+        for x, y in combat.gears:
+            place(tile("gear"), x, y)
+        if combat.post and combat.post.alive:
+            self.draw_post(w, combat, block_at)
         for tank in combat.tanks:
             for x, y in charge_path(combat, tank):
                 block_at(SHELL_COLOUR, x, y, 2)

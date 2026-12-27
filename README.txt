@@ -17,11 +17,16 @@ Ships:      a third mode, unlocked by beating a boss from each category in one p
 Planes:     a second mode, unlocked by losing a run after beating a boss from each category, or with the
             button on the menu. How planes steer is chosen in Options. The unlock is kept in saves/unlocks.json;
             delete that file to lock it again
+Mastery:    beating a boss level for the first time in a run earns 1 point for each of its paths. Spend them from the
+            menu on upgrades that every new run starts with, or refund them. Kept in saves/mastery.json; delete it to start again
 Map:        click a level, drag to move, wheel to zoom. ? marks a level where two paths
             merge and only one of them has been beaten. Esc in the preview goes back.
+Goals:      a flag on the map marks a level that is won some other way than destroying every enemy. Hover over it, or over
+            the goal in the preview, to see how
 Combat:    WASD move, mouse aim, LMB bullet, RMB bomb/wall/big bullet/decoy/portal,
             Space shield, Shift dash/jump/grapple/tunnel, Esc pause
 Testing:    on the map: B beats the level under the pointer (with its rewards)
+            (boss levels beaten with B give Mastery too, which is kept)
             in preview: R new walls and enemies, T the same with stronger enemies
             G +10 gold on the map, in preview and in the shop. Set "debug_keys": false in settings/settings.json to turn off.
 
@@ -33,9 +38,24 @@ settings/
         map_fork_chance: chance a level leads to two more
         map_merge_share: share of merged levels
         map_ring_cap: most levels at each Position, times the Position
+        mastery_per_boss: Mastery for each path of a boss level
+        layout_chance: how often a level uses a wall layout. The rest have only random walls
+        layout_path_favour: how many times more likely a path's own layouts are
+        layout_extra_walls: fewest and most random walls added to a layout, doubled at Positions 3, 5, 7 and so on
+        level_goals: false makes every level "destroy all enemies", including ones already revealed in a saved run
+        level_goal_chance: how often a normal level has its own goal     level_goal_extra_enemies: more enemies on those levels
+        enemies_share_upgrades: true gives every normal enemy in a level the same upgrades, false gives each its own.
+            It only affects levels revealed after it is changed. Bosses always have their own
+    layouts.txt        the wall layouts, drawn in text. The rules for changing them are at the top of the file
+    goals.json         the goal for each path (A attack, D defence, S speed, U utility)
+        enabled: false turns off just that goal
+        amount: seconds, hits or gears, plus per_position for each Position, up to most
+        hits, hits_per_position: how much the base can take     ship_hits: times that for the Ships mode
+        guard_tiles: how close the guards stay to the command post
     tanks.json         colours and shapes
     upgrades.json      every upgrade: cost, category, modes, requirements, enemy_weight, limits
-        modes: which modes it is in: "T" for tanks, "P" for planes, "S" for ships, or several, as in "TPS"
+        modes: which modes it is in: "T" for tanks, "P" for planes, "S" for ships, or several, as in "TPS". "" turns it off
+        enemy_cost: what enemies pay for it, if that is different from its cost
         ships: a different name, description or limits for the Ships mode
         limits: the numbers it uses. {1} in a description shows the first, {2} the second
     bosses.json        the four bosses: names, descriptions and limits (the numbers they use)
@@ -85,7 +105,9 @@ python/
     levelmap.py  the branching level map    saves.py  save files and Past Saves
     gfx.py       retro pixel look       toy.py       toy box look (chosen at the start of each run)
     canvas.py    fits the screens to the window's size
-    modes.py     the Planes and Ships modes' settings, words and unlocks
+    modes.py     the Planes and Ships modes' settings, words and unlocks    mastery.py  points kept between runs
+    goals.py     level goals other than destroying every enemy
+    layouts.py   reads the wall layouts and builds levels from them
     terrain.py   places ice, water, barrels and jump pads
     effects.py   shake, debris and tracks   ground.py    draws the floor and keeps it
     bosses.py    the bosses' special moves  tutorial.py  the tutorial's levels and text

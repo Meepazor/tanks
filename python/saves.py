@@ -5,10 +5,11 @@ import xml.etree.ElementTree as ET
 from datetime import datetime
 
 from . import GAME
-from .core import Grid, Level
+from .core import CFG, Grid, Level
+from .goals import BY_KIND as GOALS_BY_KIND
 from .levelmap import LevelMap
 from .modes import MODES
-from .upgrades import BY_NAME, CATEGORIES, Offer, Run, in_mode, limit
+from .upgrades import BY_NAME, CATEGORIES, Offer, Run, achievement_order, in_mode, limit
 
 FOLDER = GAME / "saves"    # runs in progress; lost runs go in saves/past
 VERSION = 1
@@ -141,6 +142,12 @@ def split_modes(upgrades, mode):
     return kept, {n: k for n, k in upgrades.items() if n not in kept}
 
 
+def enemy_upgrades(e, mode):
+    """An enemy's upgrades, without any that have become player-only since the save was made."""
+    kept, _ = split_modes(read_upgrades(e), mode)
+    return {n: k for n, k in kept.items() if "F" not in BY_NAME[n]["category"]}
+
+
 def reseed(rng):
     """Restart the generator from a seed that can be saved, so reloading gives the same luck."""
     seed = rng.getrandbits(64)
@@ -172,8 +179,9 @@ def load(name):
 def write_run(root, run):
     e = ET.SubElement(root, "run", {k: repr(getattr(run, k)) for k in RUN_NUMBERS},
                       mode=run.mode, rmb=run.rmb, shift=run.shift or "", element=run.element or "",
-                      holding=str(int(run.holding)), seed=reseed(run.rng))
+                      holding=str(int(run.holding)), achievements=" ".join(run.achievement_order), seed=reseed(run.rng))
     add_upgrades(e, run.owned)
+    add_upgrades(ET.SubElement(e, "started"), run.started)
     for f in run.friendlies:
         ET.SubElement(e, "friendly", armour=str(f["armour"]))
     for i, offer in enumerate(run.offers):
@@ -191,8 +199,14 @@ def read_run(e):
     run.mode = read_mode(e)
     run.rng = random.Random(int(e.get("seed")))
     run.holding = e.get("holding") == "1"
+    order = achievement_order(int(e.get("seed")))      # for older saves, and any achievements added since
+    saved = [n for n in dict.fromkeys(e.get("achievements", "").split()) if n in order]
+    run.achievement_order = saved + [n for n in order if n not in saved]
     run.owned, others = split_modes(read_upgrades(e), run.mode)
-    run.gold += sum(BY_NAME[n]["cost"] * k for n, k in others.items())       # paid back
+    started = e.find("started")        # missing from saves made before Mastery
+    if started is not None:
+        run.started = read_upgrades(started)
+    run.gold += sum(BY_NAME[n]["cost"] * max(0, k - run.started.get(n, 0)) for n, k in others.items())       # paid back
     run.friendlies = [{"armour": int(f.get("armour"))} for f in e.findall("friendly")][:run.count("friendly") * limit("friendly")]
     run.rmb = e.get("rmb") if e.get("rmb") in run.rmb_options() else "bomb"
     options = run.shift_options()      # saves from before Jump have no "shift"
@@ -250,6 +264,12 @@ def read_map(e, mode):
 def write_level(parent, level):
     e = ET.SubElement(parent, "level", key=repr(level.key), width=str(level.grid.w), height=str(level.grid.h),
                       player=cell_text(level.player_cell), walls=" ".join(map(cell_text, sorted(level.grid.walls))))
+    if level.goal:
+        e.set("goal", level.goal)
+    if level.post:
+        e.set("post", cell_text(level.post))
+    if level.spared:
+        e.set("spared", str(level.spared))
     for cell, shape, boss, upgrades in level.enemies:
         add_upgrades(ET.SubElement(e, "enemy", cell=cell_text(cell), shape=str(shape), boss=str(int(boss))), upgrades)
 
@@ -260,7 +280,18 @@ def read_level(e, node, mode="T"):
     level.grid = Grid(int(e.get("width")), int(e.get("height")))
     level.grid.walls = {cell_from(c) for c in e.get("walls").split()}
     level.player_cell = cell_from(e.get("player"))
-    level.enemies = [(cell_from(t.get("cell")), int(t.get("shape")), t.get("boss") == "1", split_modes(read_upgrades(t), mode)[0])
+    level.goal = e.get("goal")            # missing when every enemy must be destroyed, and from older saves
+    level.spared = int(e.get("spared", "0"))
+    if level.goal and level.goal not in GOALS_BY_KIND:
+        raise ValueError("a level's goal is damaged")
+    if not CFG["level_goals"]:
+        level.goal = None
+    if level.goal in ("protect", "destroy"):
+        level.post = cell_from(e.get("post"))
+        if not level.grid.is_open(level.post):
+            raise ValueError("a level's goal is damaged")
+        level.grid.water.add(level.post)
+    level.enemies = [(cell_from(t.get("cell")), int(t.get("shape")), t.get("boss") == "1", enemy_upgrades(t, mode))
                      for t in e.findall("enemy")]
     tanks = [level.player_cell] + [cell for cell, _, _, _ in level.enemies]
     if len(tanks) < 2 or not all(level.grid.is_open(c) for c in tanks):

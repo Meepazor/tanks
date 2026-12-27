@@ -4,7 +4,7 @@ import math
 import random
 from collections import deque
 
-from . import SETTINGS, bosses, terrain
+from . import SETTINGS, bosses, goals, layouts, terrain
 from .modes import CRAFT, PLANES, SHIPS
 from .upgrades import ELEMENTS, limit, roll_enemy_upgrades
 
@@ -193,50 +193,72 @@ def wall_stop_chance(position):
     return 0.05 if position >= 3 and position % 2 else 0.15
 
 
+def place_wall(grid, rng):
+    """Add a random wall, unless it would cut off part of the level."""
+    free = [(x, y) for x in range(grid.w) for y in range(grid.h) if (x, y) not in grid.walls]
+    wall = rng.choice(free)
+    grid.walls.add(wall)
+    if grid.connected():
+        return True
+    grid.walls.remove(wall)
+    return False
+
+
 def generate_walls(grid, n, stop, rng):
     """The wall algorithm from section 3.1 of the GDD. `stop` is the chance to stop after each extra wall."""
-    def place():
-        free = [(x, y) for x in range(grid.w) for y in range(grid.h) if (x, y) not in grid.walls]
-        wall = rng.choice(free)
-        grid.walls.add(wall)
-        if grid.connected():
-            return True
-        grid.walls.remove(wall)
-        return False
-
     while True:                       # step 1: at least n walls
-        if not place():
+        if not place_wall(grid, rng):
             return
         if len(grid.walls) >= n:
             break
     if rng.random() < stop:           # step 2
         return
-    while place():                    # step 3
+    while place_wall(grid, rng):      # step 3
         if rng.random() < stop:
             return
 
 
 class Level:
+    goal = None                       # a kind from goals.json, or None to destroy every enemy
+    post = None                       # the tile of the base or command post
+    spared = 0                        # enemies still standing when it was first beaten
+
     def __init__(self, position, budget=0, categories="", seed=None, mode="T"):
         rng = random.Random(seed)
         self.key = rng.random()
         self.position = position
         self.categories = categories
-        self.enemies = []             # (cell, shape index, is boss, upgrades)
-        for i, cell in enumerate(self.lay_out(rng)):
+        if CFG["level_goals"] and not has_boss(position):
+            self.goal = goals.choose(self.key, categories, CFG["level_goal_chance"])
+        self.enemies, shared = [], None            # (cell, shape index, is boss, upgrades)
+        count = enemy_count(position) + (CFG["level_goal_extra_enemies"] if self.goal else 0)
+        for i, cell in enumerate(self.lay_out(rng, count)):
             boss = has_boss(position) and i == 0
-            ups = roll_enemy_upgrades(budget * (1.5 if boss else 1), self.categories, rng, mode) if position else {}
+            if shared is not None and not boss:
+                ups = dict(shared)
+            else:
+                ups = roll_enemy_upgrades(budget * (1.5 if boss else 1), self.categories, rng, mode) if position else {}
+                if CFG["enemies_share_upgrades"] and not boss:
+                    shared = ups
             self.enemies.append((cell, i, boss, ups))
 
     def new_walls(self, rng):
         """The same enemies in a new layout."""
-        self.enemies = [(cell, *enemy[1:]) for cell, enemy in zip(self.lay_out(rng), self.enemies)]
+        self.enemies = [(cell, *enemy[1:]) for cell, enemy in zip(self.lay_out(rng, len(self.enemies)), self.enemies)]
 
-    def lay_out(self, rng):
+    def lay_out(self, rng, count):
         """Make the walls and choose where the player starts. Returns a tile for each enemy."""
-        position, count = self.position, enemy_count(self.position)
+        position = self.position
         self.grid = Grid(*level_tiles(position))
-        generate_walls(self.grid, count - 1, wall_stop_chance(position), rng)
+        layout = None
+        if CFG["layout_chance"] and rng.random() < CFG["layout_chance"]:
+            layout = layouts.pick(position, self.categories, CFG["layout_path_favour"], rng)
+        if layout:
+            layouts.build(layout, self.grid, rng)
+            for _ in range(rng.randint(*CFG["layout_extra_walls"]) * (2 if wall_stop_chance(position) < 0.15 else 1)):
+                place_wall(self.grid, rng)
+        else:
+            generate_walls(self.grid, enemy_count(position) - 1, wall_stop_chance(position), rng)
         cells = [(x, y) for x in range(self.grid.w) for y in range(self.grid.h)
                  if self.grid.is_open((x, y))]
         self.player_cell = min(cells, key=lambda c: (c[0] - 1) ** 2 + (c[1] - self.grid.h + 2) ** 2)
@@ -249,6 +271,10 @@ class Level:
                 if options:
                     break
             taken.append(rng.choice(options))
+        if self.goal in ("protect", "destroy"):
+            self.post = goals.place_post(self, taken, rng)
+            if not self.post:
+                self.goal = None
         return taken
 
 
@@ -311,6 +337,9 @@ class Tank:
         self.special = 0.0              # seconds until a boss's next move
         self.charge = None              # for the Ram: [direction, seconds of warning left]
         self.asleep = False             # stands still and never shoots, for the tutorial
+        self.post = False               # not a tank at all, but the base or command post of a level's goal
+        self.quest = None               # the base, for an enemy that goes after it
+        self.guard = None               # the command post, for an enemy that stays near it
         self.decoy = False              # a fake tank, which only stands there
         self.extra = False              # created by an upgrade, so it has its own colour
         self.armour = total("tank_armor") if armour is None else armour
@@ -445,6 +474,11 @@ class Bullet:
         self.age = 0.0
         self.alive = True
 
+    @property
+    def limited(self):
+        """Does it count towards how many bullets its owner can have?"""
+        return not (self.big or self.shard or self.rubber and self.bounced)
+
 
 class Bomb:
     def __init__(self, owner, x, y):
@@ -452,6 +486,7 @@ class Bomb:
         self.timer, self.blast, self.r = owner.fuse, owner.blast, owner.bomb_size
         self.arming = None             # for a mine: seconds until it is ready
         self.barrel = False            # an explosive barrel going off
+        self.careful = False           # an Explosive Decoy, which only hurts the other side
 
 
 class Slide:
@@ -482,7 +517,7 @@ class Combat:
         # what tanks and planes are affected by; self.terrain is everything there is to draw
         ignored = PLANES["ignores"] if self.planes else ("ice",) if self.ships else ()
         self.felt = {kind: set() if kind in ignored else cells for kind, cells in self.terrain.items()}
-        self.grid.water = self.felt["water"]
+        self.grid.water = self.felt["water"] | level.grid.water         # a base or command post blocks tanks too
         if self.ships:
             self.grid.ice = {c: [0, 0.0] for c in self.terrain["ice"]}
             self.grid.pools = set(self.terrain["launchers"])
@@ -534,6 +569,7 @@ class Combat:
         for record in run.friendlies:
             t = self.spawn(self.player, {"better": run.count("better_friendlies")}, record["armour"])
             self.friend_links.append((t, record))
+        self.set_goal(level)
         self.marked = None             # the Bounty target, until the first enemy falls
         if run.count("bounty") and level.key not in run.beaten:
             self.marked = self.rng.choice(self.originals)
@@ -543,6 +579,50 @@ class Combat:
                 plain = sorted(self.grid.walls - set(self.pads))
                 for c in pick.sample(plain, min(len(plain), limit("bounce_pads"))):
                     self.pads[c] = t.team
+
+    def set_goal(self, level):
+        """Place whatever the level's goal needs. Without one, every enemy must be destroyed."""
+        self.goal, self.post, self.gears = level.goal, None, []
+        self.goal_amount = goals.amount(self.goal, level.position) if self.goal else 0
+        if self.goal == "collect":
+            cells = [(x, y) for x in range(self.grid.w) for y in range(self.grid.h) if self.grid.is_open((x, y))
+                     and (x, y) not in self.grid.ice and (x, y) not in self.felt["launchers"]]
+            pick = random.Random(f"gears {level.key!r}")         # the same places in every attempt
+            self.gears = [centre(c) for c in goals.spread(cells, self.goal_amount, level.player_cell, pick)]
+            self.goal_amount = len(self.gears)
+        elif level.post:
+            ours = self.goal == "protect"
+            self.post = Tank(*centre(level.post), team=0 if ours else 1)
+            self.post.post = self.post.asleep = True
+            self.post.set_size(TILE * 0.9)
+            self.post.hull = self.post.full_hull = float(
+                goals.base_hits(level.position, self.mode) if ours else self.goal_amount)
+            self.tanks_all.append(self.post)
+            for t in self.originals[::2]:           # half of them go for the base, or guard the command post
+                t.path, t.patrol = [], []
+                if ours:
+                    t.quest, t.move_style = self.post, "chase"
+                else:
+                    t.guard, t.move_style = self.post, "random"
+        for t in self.originals:
+            if t.move_style == "patrol" and (self.goal == "survive" or self.goal == "protect" and not self.watch_base(t)):
+                t.path, t.patrol, t.move_style = [], [], self.rng.choice(("chase", "random"))
+
+    def watch_base(self, t):
+        """Give it a patrol that ends where it can see the base. It always reaches the ends, but may cut corners between
+        them. Returns whether there was one."""
+        here = cell_of(t.x, t.y)
+        cells = [(x, y) for x in range(self.grid.w) for y in range(self.grid.h)
+                 if self.grid.is_open((x, y)) and (x, y) != here]
+        self.rng.shuffle(cells)
+        cells.sort(key=lambda c: math.dist(c, here) < 4)         # short patrols only if there is nothing else
+        for goal in cells:
+            if self.grid.line_clear(centre(goal), (self.post.x, self.post.y), CFG["bullet_radius"]):
+                route = self.grid.search(here, lambda c: c == goal)
+                if route:
+                    t.patrol, t.path = route, list(route)
+                    return True
+        return False
 
     def make_tank(self, *details, **more):
         return Tank(*details, mode=self.mode, **more)
@@ -591,15 +671,19 @@ class Combat:
     def hidden(self, tank):
         """In a cloud, with nobody from the other side near enough to see it."""
         return (cell_of(tank.x, tank.y) in self.sky["clouds"] and tank.shown <= 0 and not tank.flight
-                and all(dist(t, tank) > terrain.limit("clouds") * TILE for t in self.foes(tank)))
+                and all(dist(t, tank) > terrain.limit("clouds") * TILE for t in self.foes(tank) if not t.post))
 
     @property
     def result(self):
-        if not self.player.alive:
+        if not self.player.alive or self.goal == "protect" and not self.post.alive:
             return "lost"
-        if not any(e.alive for e in self.enemies):
-            return "won"
-        return None
+        if self.goal == "destroy":
+            done = not self.post.alive
+        elif self.goal == "collect":
+            done = not self.gears
+        else:
+            done = self.goal and self.time >= self.goal_amount or not any(e.alive for e in self.enemies)
+        return "won" if done else None
 
     def achievements(self):
         s = self.stats
@@ -644,11 +728,12 @@ class Combat:
         if big:
             if tank.big_left < len(guns):
                 return False
-        elif sum(b.owner is tank and not b.big and not b.shard for b in self.bullets) > tank.max_bullets - len(guns):
+        elif sum(b.owner is tank and b.limited for b in self.bullets) > tank.max_bullets - len(guns):
             return False
         base = CFG["player_fire_delay"] if tank.player else self.rng.uniform(*CFG["enemy_fire_delay"])
         tank.cooldown = base * tank.reload
-        tank.shield = None               # shooting drops a shield
+        if tank.shield != "bubble":
+            tank.shield = None           # shooting drops the shields raised with Space
         tank.shown = terrain.limit("clouds", 2)
         if big:
             tank.big_left -= len(guns)
@@ -742,6 +827,10 @@ class Combat:
                 if n not in seen:
                     seen.add(n)
                     stack.append(n)
+        if any(cell_of(*gear) not in seen for gear in self.gears):
+            return True
+        if self.goal == "destroy" and not seen & set(grid.neighbours(self.level.post)):
+            return True
         return any(e.alive and at[e] not in seen for e in self.enemies)
 
     def footprints(self):
@@ -913,7 +1002,7 @@ class Combat:
             self.grid.walls.add(s.cell)
         else:
             self.grid.temp[s.cell] = s.kind
-        if self.grid.pieces() > before:
+        if self.grid.pieces() > before or centre(s.cell) in self.gears:
             self.grid.walls.discard(s.cell)
             self.grid.temp.pop(s.cell, None)
             self.events.append(("crumble", *centre(s.cell)))
@@ -1204,8 +1293,10 @@ class Combat:
         return tank.shield != "front" or abs(angle_diff(math.atan2(y - tank.y, x - tank.x), tank.aim)) < math.pi / 3
 
     # ---- damage ----
-    def damage(self, tank, attacker, bomb=False, rubber=False):
+    def damage(self, tank, attacker, bomb=False):
         if not tank.alive or tank.away or tank.protect > 0:
+            return
+        if tank.post and attacker.team == tank.team:
             return
         if attacker is tank:
             if tank.ups.get("friendly_bomb_immunity" if bomb else "friendly_fire_immunity"):
@@ -1228,7 +1319,7 @@ class Combat:
             return
         if attacker is tank and not bomb and tank.ups.get("friendly_fire_defence"):
             return
-        tank.hull -= 1 / max(1, limit("rubber_bullets", 2)) if rubber else 1
+        tank.hull -= 1
         if tank.hull < 0.001 and not (tank.rewinds_left and self.rewind(tank)):
             self.destroy(tank, attacker)
         elif tank.ship and tank.kind and tank.hull % 1 == 0:
@@ -1246,6 +1337,7 @@ class Combat:
         if tank.decoy and tank.maker.ups.get("explosive_decoy"):
             self.bombs.append(Bomb(tank.maker, tank.x, tank.y))
             self.bombs[-1].timer = 0     # goes off with the other bombs
+            self.bombs[-1].careful = True
         if self.marked and tank in self.originals:       # the first enemy to fall
             if tank is self.marked:
                 self.stats["bounty"] = limit("bounty")
@@ -1437,7 +1529,7 @@ class Combat:
     def blow(self, tank, dt):
         """Wind pushes a plane along until something is in the way."""
         way, tank.gust = self.sky["wind"].get(cell_of(tank.x, tank.y)), (0.0, 0.0)
-        if not way or tank.away or tank.hook or tank.charge:
+        if not way or tank.away or tank.hook or tank.charge or tank.post:
             return
         speed = CFG["tank_speed"] * PLANES["speed"] / 100 * terrain.limit("wind") / 100
         x, y = tank.x + way[0] * speed * dt, tank.y + way[1] * speed * dt
@@ -1482,7 +1574,7 @@ class Combat:
     def threat(self, tank, window=0.3):
         """A bullet that will reach this tank very soon, or None."""
         for b in self.bullets:
-            if b.owner is tank and b.age < 0.3:
+            if b.owner is tank and (b.age < 0.3 or b.rubber and b.bounced):
                 continue
             rx, ry = tank.x - b.x, tank.y - b.y
             speed2 = b.vx ** 2 + b.vy ** 2
@@ -1494,13 +1586,16 @@ class Combat:
 
     def choose_target(self, tank):
         if tank.power_ready:
-            allies = [t for t in self.tanks if t.team == tank.team and t is not tank]
+            allies = [t for t in self.tanks if t.team == tank.team and t is not tank and not t.post]
             seen = [t for t in allies if self.grid.line_clear((tank.x, tank.y), (t.x, t.y), ghost=tank.ghost)]
             if seen:
                 return min(seen, key=lambda t: dist(tank, t))
         foes = self.visible_foes(tank)
         if not foes:
             return None
+        if tank.quest in foes and not any(t.decoy for t in foes) and self.grid.line_clear(
+                (tank.x, tank.y), (tank.quest.x, tank.quest.y), CFG["bullet_radius"], tank.ghost):
+            return tank.quest
         if tank.shoot_style == "random_target" and not any(t.decoy for t in foes):
             if getattr(tank, "victim", None) not in foes:
                 tank.victim = self.rng.choice(foes)
@@ -1542,7 +1637,8 @@ class Combat:
         This is the slowest thing enemies do, so it follows the same path as Grid.trace without calling anything."""
         w, h, size, sin, cos = self.grid.w, self.grid.h, TILE, math.sin, math.cos
         shut = set() if tank.ghost else self.grid.walls | self.grid.temp.keys()
-        allies = [(o is tank, o.x, o.y, o.r ** 2) for o in self.tanks if o.team == tank.team and o is not target]
+        allies = [(o is tank, o.x, o.y, o.r ** 2) for o in self.tanks
+                  if o.team == tank.team and o is not target and not (o is tank and tank.rubber)]
         tx, ty, reach = target.x, target.y, target.r ** 2
         start = self.gun_point(tank)
         for i in range(first, min(first + count, BANK_ANGLES)):
@@ -1658,6 +1754,9 @@ class Combat:
         spots = [(x, y) for x in range(self.grid.w) for y in range(self.grid.h)
                  if CFG["enemy_roam_tiles"][0] <= math.dist((x, y), here) <= CFG["enemy_roam_tiles"][1]
                  and self.grid.is_open((x, y)) and (x, y) not in self.grid.ice]
+        if tank.guard:
+            spots = [c for c in spots if dist_to(tank.guard, centre(c)) <= goals.BY_KIND["destroy"]["guard_tiles"] * TILE
+                     ] or spots
         for _ in range(4 if spots else 0):
             goal = max(self.rng.choices(spots, k=2), key=lambda c: (
                 (c[0] - here[0]) * ahead[0] + (c[1] - here[1]) * ahead[1]) / math.dist(c, here))
@@ -1670,6 +1769,8 @@ class Combat:
     def trim_patrol(self, tank, here):
         """Patrol only the part it can still reach, when a new wall has cut its route."""
         if all(self.grid.is_open(c) for c in tank.patrol):
+            return
+        if self.goal == "protect" and tank.team == 1 and self.watch_base(tank):
             return
         parts = [[]]
         for c in tank.patrol:
@@ -1691,12 +1792,13 @@ class Combat:
         elif tank.move_style == "chase" and tank.wander <= 0 and not tank.avoid:
             foes = self.visible_foes(tank)
             if foes:
-                prey = min(foes, key=lambda t: dist(tank, t))
+                prey = tank.quest if tank.quest in foes else min(foes, key=lambda t: dist(tank, t))
                 if dist(tank, prey) < 2 * TILE:
                     tank.wander, tank.path = 3.0, []
                 elif tank.repath <= 0:
                     goal = cell_of(prey.x, prey.y)
-                    tank.path = self.grid.search(here, lambda c: c == goal) or tank.path
+                    beside = self.grid.neighbours(goal) if prey.post else [goal]
+                    tank.path = self.grid.search(here, lambda c: c in beside) or tank.path
                     tank.repath = 0.5
         if not tank.path:
             self.trim_patrol(tank, here)
@@ -1822,8 +1924,8 @@ class Combat:
             want = math.atan2(point[1] - oy, point[0] - ox)
         turn = math.radians(CFG["enemy_turret_turn_degrees"]) * dt
         tank.aim += max(-turn, min(turn, angle_diff(want, tank.aim)))
-        if tank.shield or abs(angle_diff(want, tank.aim)) > 0.06 or not (direct or banking or breaching):
-            return                       # hold fire while shielded or without a shot
+        if tank.shield not in (None, "bubble") or abs(angle_diff(want, tank.aim)) > 0.06 or not (direct or banking or breaching):
+            return                       # hold fire without a shot, or behind a shield that shooting would drop
         careful = CFG["enemies_avoid_hitting_allies"] and not ally and not banking
         if careful and self.ally_in_way(tank, point):
             return
@@ -1972,6 +2074,10 @@ class Combat:
                 self.scraps.remove(s)
                 self.stats["scraps"] += limit("scraps")
                 self.events.append(("click", *s))
+        for gear in list(self.gears):
+            if p.gap_to(*gear) < p.girth + 10:
+                self.gears.remove(gear)
+                self.events.append(("click", *gear))
 
     def hit_wall(self, bullet, cell):
         """A bullet touching a temporary wall destroys it, unless it is a City Builder wall."""
@@ -2084,7 +2190,7 @@ class Combat:
                 own = b.owner is t
                 if own and b.age < 0.3 and not b.bounced:
                     continue
-                if own and t.ups.get("friendly_fire_immunity"):
+                if own and (t.ups.get("friendly_fire_immunity") or b.rubber and b.bounced):
                     continue
                 if gap <= t.span + 9 + b.r and self.covers(t, b.x, b.y):
                     nx, ny = (b.x - t.x) / (gap or 1), (b.y - t.y) / (gap or 1)
@@ -2092,8 +2198,7 @@ class Combat:
                     if dot < 0:
                         b.vx, b.vy = b.vx - 2 * dot * nx, b.vy - 2 * dot * ny
                         self.events.append(("hit", b.x, b.y))
-                        # one rubber bullet breaks a shield, and so does a Burn Through one
-                        if b.rubber or b.element == "fire" and b.owner.ups.get("burn_through"):
+                        if b.element == "fire" and b.owner.ups.get("burn_through"):
                             t.shield, b.alive = None, False
                     break
                 if t.gap_to(b.x, b.y) <= t.girth * 0.9 + b.r:
@@ -2124,7 +2229,7 @@ class Combat:
 
     def bullet_hit(self, b, t):
         owner = b.owner
-        if owner.power_ready and owner is not t and owner.team == t.team:
+        if owner.power_ready and owner is not t and owner.team == t.team and not t.post:
             owner.power_ready = False
             t.boost = 1 + limit("power_up") / 100                # no damage from a Power Up shot
             return
@@ -2137,7 +2242,7 @@ class Combat:
             s["bank"] = s["bank"] or b.bounced
             s["close"] = s["close"] or dist(self.player, t) <= self.player.blast + t.r
             s["long"] = s["long"] or math.dist(b.origin, (t.x, t.y)) >= diagonal * CFG["long_range_percent"] / 100
-        self.damage(t, owner, rubber=b.rubber)
+        self.damage(t, owner)
         if t.team == owner.team:
             return
         if b.big and not t.alive and not t.decoy and not b.salvaged and owner.ups.get("salvage"):
@@ -2169,7 +2274,7 @@ class Combat:
             near = t.gap_to(bomb.x, bomb.y) <= bomb.blast + t.girth * 0.5
             if not near or t.away or not self.grid.line_clear((bomb.x, bomb.y), (t.x, t.y)):
                 continue
-            if owner is t and t.ups.get("friendly_bomb_immunity"):
+            if owner is t and t.ups.get("friendly_bomb_immunity") or bomb.careful and t.team == owner.team:
                 continue
             if t.shield:
                 covered = self.covers(t, bomb.x, bomb.y)

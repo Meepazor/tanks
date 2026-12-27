@@ -1,0 +1,135 @@
+"""Mastery: points earned by beating boss levels, kept between runs and spent on upgrades to start each run with."""
+import json
+import os
+
+from . import saves
+from .modes import MODES
+from .upgrades import BY_ID, BY_NAME, CATEGORIES, UPGRADES, available, cats
+
+
+def buyable(u):
+    """Can Mastery buy it? It needs a category to pay from, and so does everything it requires."""
+    return (bool(cats(u)) and not set("BE") & set(u["category"]) and u.get("modes", MODES) != ""
+            and u["cost"] >= len(cats(u)) and all(buyable(BY_ID[i]) for i in u["requires"]))
+
+
+CHOICES = [u["internal_name"] for u in UPGRADES if buyable(u)]
+
+
+class Mastery:
+    def __init__(self):
+        self.earned = dict.fromkeys(CATEGORIES, 0)     # in total, including points that have been spent
+        self.bought = []                  # (upgrade, {category: points paid}) for each copy, oldest first
+        self.save_failed = False
+        try:
+            found = json.loads(self.file.read_text(encoding="utf-8"))
+            self.earned = {c: max(0, int(found["earned"].get(c, 0))) for c in CATEGORIES}
+            for item in found["bought"]:
+                self.keep(item["name"], {c: int(n) for c, n in item["paid"].items()})
+        except FileNotFoundError:
+            pass                          # nothing earned yet
+        except (OSError, ValueError, LookupError, TypeError, AttributeError):
+            self.set_aside()
+
+    def keep(self, name, paid):
+        """Add a copy from the file. One that can't be bought any more is left out, which gives its points back."""
+        if (name in CHOICES and available(BY_NAME[name], self.owned) and set(paid) <= set(CATEGORIES)
+                and all(0 < n <= self.points(c) for c, n in paid.items())):
+            self.bought.append((name, paid))
+
+    @property
+    def file(self):
+        return saves.FOLDER / "mastery.json"
+
+    def set_aside(self):
+        """Keep a damaged file under another name, so that it isn't written over."""
+        try:
+            os.replace(self.file, self.file.with_name("mastery (damaged).json"))
+        except OSError:
+            pass
+
+    def save(self):
+        """Write a temporary file, then swap it in, so a crash never leaves half of one."""
+        data = {"earned": self.earned, "bought": [{"name": name, "paid": paid} for name, paid in self.bought]}
+        temporary = self.file.with_name("mastery.tmp")
+        try:
+            self.file.parent.mkdir(parents=True, exist_ok=True)
+            temporary.write_text(json.dumps(data, indent=2), encoding="utf-8")
+            os.replace(temporary, self.file)
+            self.save_failed = False
+        except OSError:
+            self.save_failed = True       # it still works until the game is closed
+
+    # ---- points ----
+    def points(self, category):
+        """What is left to spend."""
+        return self.earned[category] - sum(paid.get(category, 0) for _, paid in self.bought)
+
+    def earn(self, categories, amount):
+        for c in categories:
+            self.earned[c] += amount
+        self.save()
+
+    # ---- upgrades ----
+    @property
+    def owned(self):
+        found = {}
+        for name, _ in self.bought:
+            found[name] = found.get(name, 0) + 1
+        return found
+
+    def count(self, name):
+        return self.owned.get(name, 0)
+
+    def cost(self, name):
+        """As in the Shop, each copy costs 1 more than the last."""
+        return BY_NAME[name]["cost"] + self.count(name)
+
+    def split(self, name):
+        """A way to pay for it, with at least 1 from each of its categories, or None if there isn't one."""
+        paid = dict.fromkeys(cats(BY_NAME[name]), 1)
+        if any(self.points(c) < 1 for c in paid):
+            return None
+        for _ in range(self.cost(name) - len(paid)):
+            c = max(paid, key=lambda c: self.points(c) - paid[c])
+            if self.points(c) <= paid[c]:
+                return None
+            paid[c] += 1
+        return paid
+
+    def shift(self, name, paid, category, step):
+        """Pay 1 more (or less) from this category and 1 less (or more) from another, or None if that isn't possible."""
+        others = [c for c in paid if c != category]
+        new = [paid | {category: paid[category] + step, c: paid[c] - step} for c in others]
+        return next((p for p in sorted(new, key=lambda p: -min(p.values())) if self.pays(name, p)), None)
+
+    def pays(self, name, paid):
+        return (set(paid) == set(cats(BY_NAME[name])) and sum(paid.values()) == self.cost(name)
+                and all(1 <= n <= self.points(c) for c, n in paid.items()))
+
+    def can_buy(self, name, paid):
+        return bool(name in CHOICES and paid and available(BY_NAME[name], self.owned) and self.pays(name, paid))
+
+    def buy(self, name, paid):
+        if not self.can_buy(name, paid):
+            return False
+        self.bought.append((name, dict(paid)))
+        self.save()
+        return True
+
+    def needed_by(self, name):
+        """The upgrades that stop the last copy of this one from being refunded."""
+        uid = BY_NAME[name]["id"]
+        return [n for n in self.owned if uid in BY_NAME[n]["requires"]] if self.count(name) == 1 else []
+
+    def refund_value(self, name):
+        """What was paid for the newest copy."""
+        return next((paid for n, paid in reversed(self.bought) if n == name), {})
+
+    def refund(self, name):
+        """Give back the newest copy for exactly what was paid for it."""
+        if not self.count(name) or self.needed_by(name):
+            return False
+        del self.bought[max(i for i, (n, _) in enumerate(self.bought) if n == name)]
+        self.save()
+        return True

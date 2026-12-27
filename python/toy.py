@@ -4,10 +4,10 @@ import math
 import pygame
 
 from . import terrain
-from .core import CFG, FROST_CELL, TILE
-from .gfx import (DEEP, EARTH, ELEMENT_COLOURS, FOAM, GUN_COLOUR, GUN_SPOTS, PARTS, PAD_COLOURS, PORTAL_COLOURS, SHELL_COLOUR, boss_marks,
+from .core import CFG, FROST_CELL, TILE, cell_of
+from .gfx import (DEEP, EARTH, ELEMENT_COLOURS, FOAM, GEAR, GUN_COLOUR, GUN_SPOTS, PARTS, PAD_COLOURS, PORTAL_COLOURS, SHELL_COLOUR, boss_marks,
                   charge_path, cracks,
-                  drawn_tanks, faded, lane_floor, look_of, open_sides, shade, shadow_of, shell_at, smoke, swirls, track_bars,
+                  drawn_tanks, faded, gear_marks, lane_floor, look_of, open_sides, post_marks, shade, shadow_of, shell_at, smoke, swirls, track_bars,
                   track_colour, wind_marks, zigzag)
 from .ground import Ground
 
@@ -425,6 +425,16 @@ class ToyStyle:
             dot(INK, x, y, 9)
             dot((180, 188, 204), x, y, 7)
             dot((235, 240, 250), x - 2, y - 2, 2.5)
+        for gear in combat.gears:
+            for mark in gear_marks(gear, combat.time):
+                dot(*mark)
+        post = combat.post
+        if post and post.alive:
+            self.block(w, cell_of(post.x, post.y), GEAR)       # gold, so it isn't taken for a wall
+            for mark in post_marks(self.art, post):
+                dot(*mark)
+            for x, y, r, part in smoke(combat, post):
+                dot((*shade((60, 58, 66), part * 0.6), 60 + 20 * round(7 * (1 - part))), x, y, r)
         for tank in combat.tanks:
             for x, y in charge_path(combat, tank):
                 dot(SHELL_COLOUR, x, y, 3.5)

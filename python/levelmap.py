@@ -120,9 +120,10 @@ class LevelMap:
         return node.level is None and any(self.nodes[uid].beaten for uid, _ in node.parents)
 
     def totals(self):
-        """(levels, enemy tanks, bosses, highest Position) beaten, counting each level once."""
+        """(levels, enemy tanks, bosses, highest Position) beaten, counting each level once.
+        Enemies that were left standing when a level's goal was met don't count."""
         beaten = [n for n in self.nodes if n.beaten]
-        return (len(beaten), sum(len(n.level.enemies) for n in beaten),
+        return (len(beaten), sum(len(n.level.enemies) - n.level.spared for n in beaten),
                 sum(boss for n in beaten for _, _, boss, _ in n.level.enemies),
                 max((n.position for n in beaten), default=None))
 
