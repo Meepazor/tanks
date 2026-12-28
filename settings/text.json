@@ -89,7 +89,7 @@
     "anywhere": {
       "continue": ["Continue", "Enter"],
       "back": ["Go back", "ESC"],
-      "music": ["Music on or o5ff", "M"],
+      "music": ["Music on or off", "M"],
       "fullscreen": ["Fullscreen on or off", "F11 or Alt+Enter"]
     }
   },
@@ -151,6 +151,7 @@
     "named_boss": "Position {position} - Boss: {name}",
     "locked": "Locked: beat the other level leading here",
     "enemies": "{count} enemy tanks",
+    "types": "Including {types}",
     "beaten": "Beaten - replay for new achievements",
     "boss_upgrades": "Boss: {upgrades}",
     "all_upgrades": "All {count}: {upgrades}",
@@ -160,6 +161,8 @@
     "goal": "Goal: {goal}",
     "boss_upgrades": "{name} boss - {upgrades}",
     "all_upgrades": "All {count}: {upgrades}",
+    "all_types": "All {count} ({types}): {upgrades}",
+    "type_upgrades": "{name} - {upgrades}",
     "more": "+ more (hover)",
     "new_walls": "New walls",
     "earned": "Earned here: {names}",
@@ -246,6 +249,7 @@
   "problems": {
     "upgrade_limits": "{file}: {name} needs {needed} limits, numbered from 1",
     "upgrade_modes": "{file}: the modes of {name} can only be T (tanks), P (planes) and S (ships)",
+    "enemy_type": "{file}: {name} is not a type of enemy. They are {known}",
     "layout_rows": "needs {needed} rows, but has {rows}",
     "layout_width": "row {row} needs {needed} characters, but has {width}",
     "layout_corners": "the four tiles that are one in from each corner must be clear",

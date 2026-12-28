@@ -93,7 +93,7 @@ Category colours are rgb values as such:
 - Speed - 14, 226, 237
 - Attack - 242, 5, 13
 - Defence - 28, 230, 91
-- Utility - 214, 19, 232
+- Utility - 184, 112, 52
 
 A re-roll mechanic will be one of the basic upgrades, although once a slot has been bought it will not be re-rolled (so if the player picks the second slot in row 1, a re-roll will keep that slot as greyed out, effectively limiting the player to max 6 upgrades per Shop).
 
@@ -125,7 +125,7 @@ Normally a level is won by destroying every enemy. Each level that isn't the fir
 - Protect and Survive are also won by destroying every enemy. The other two aren't, but don't need any enemy to be destroyed
 - If the base is destroyed, the player loses a life, as if they had been destroyed
 - The base and command post never move, block tanks but not bullets, and can't be damaged by their own side
-- Half of the enemies go for the base, or stay near the command post
+- Half of the enemies go for the base, or stay near the command post. Rushers and Heavies are the first to go for the base, and Heavies the first to guard. Snipers and Supports never do either
 - On Survive levels no enemy patrols a set path, as the player could just stay away from it. They move towards the player or roam
 - On Protect levels, one end of every patrol has a clear line of sight to the base. If a new wall cuts the patrol, the enemy picks another that does
 - Every enemy in the level pays gold, even if it was left standing. Past Saves only count the ones that were destroyed
@@ -135,7 +135,7 @@ settings.json turns goals on or off and sets the chance and the extra enemies. E
 
 ### 3.3.2 Combat - Enemy AI
 
-Enemy AI will be defined by these main parameters, where the player is not told what these are but can view during the combat
+Basic enemies, which are most of them, will be defined by these main parameters, where the player is not told what these are but can view during the combat
 
 - At the start of the round each enemy tank will pick a random shoot pattern
     - Shoots where the player currently is
@@ -147,6 +147,25 @@ Enemy AI will be defined by these main parameters, where the player is not told 
     - Picks a random path and moves up and down that path the entire way (the path is not visible to the player)
 
 For each movement style, enemies take the straightest clear route, cutting corners where there is room, not going tile by tile. They will avoid bombs and move away if they get too close. If an enemy tank runs into another, both move randomly for 2 seconds.
+
+#### Enemy types
+
+Some enemies are one of four special types, which move and shoot in their own way in all three modes. Each has its own shape in both visual styles, on top of its usual colour:
+
+- **Sniper** (from Position 2): keeps at least 5 tiles away. A red line shows its aim for 1 second, then it fires one bullet at 200% speed. The line stops following the player for the last 0.35 seconds, so they can dodge by changing direction
+- **Rusher** (from Position 2): 10% smaller and 45% faster. It heads straight for the player and only shoots within 4 tiles, but reloads faster
+- **Heavy** (from Position 3): 15% larger and 35% slower. A steel plate in front of its gun stops every bullet. Its gun turns slowly, so the player can get round the side, bounce a shot in from behind, or use bombs, which ignore the plate
+- **Support** (from Position 4): stays near other enemies and rarely shoots. Every 5 seconds it gives one within 4 tiles a shield that stops one hit, up to 2 at once. Its shields vanish when it is destroyed, and it shoots normally once no other enemies are left
+
+How they are picked:
+
+- At most 40% of the enemies in a level have a special type, rounded down. Levels with only 2 enemies have none
+- Each of those places has a 75% chance of being used, and there is at most 1 Heavy, 1 Support, 2 Snipers and 2 Rushers in a level
+- Types are fixed when the level is revealed. They are named on the map and in the preview, where hovering over an enemy explains its type
+- They cost none of _T_, and pay the same gold as any other enemy. Bosses never have a type, nor do tanks created by upgrades
+- They use the same upgrades as the other enemies. If one of those doesn't suit a type in the level (its _not_for_ in upgrades.json), it isn't picked for that level
+
+Their numbers, chances and the 40% are in enemies.json, which can also turn types off.
 
 ### 3.3.3 Combat - Rewards
 
@@ -236,6 +255,7 @@ A third mode where everyone sails a ship. It works like the main one except:
     - The two bullets count as one shot for Sniper. They don't hit each other
     - Enemies line up one gun at a time, as both shots could otherwise pass either side of a ship that is facing them
 - Every ship takes 2 hits, after any armor, and smokes once it has taken one. The player's damage lasts between levels until it is repaired in the Shop for 1G a hit, or they lose a life. Two bullets hitting side-on are two hits
+- The sea is the same blue on every path. The walls, border and background still have the path's colours
 - Level features change:
     - **Ice** (Speed) blocks ships but not bullets. It cracks when a ship pushes into it and breaks on the second push. Ice doesn't count as blocking the way when a level is made, and enemies break through it too
     - **Land** (Defence) is as above

@@ -157,6 +157,12 @@ An upgrade can also have a "ships" part in upgrades.json, which replaces its nam
 
 An upgrade never appears in the Shop, or on enemies, in a mode it isn't for. Setting its modes to "" turns it off completely. If its modes are changed, saved runs in a mode it is no longer for lose it when they are loaded and the player gets its starting cost back.
 
+An upgrade can also have a "not_for" in upgrades.json, which lists the enemy types it doesn't suit. It is never picked for the enemies of a level with one of those types (or just for that enemy, when enemies don't share upgrades). Upgrades that require it are ruled out too:
+
+- Heavy: Front Shield (it already has a plate), Dash and Jump (being slow is its weakness) and Smaller Tank
+- Sniper: Bank Shots, More Bullets (it fires one shot at a time) and Bombertank (it is never close enough)
+- Rusher: Bank Shots (it only shoots when it is close)
+
 An upgrade can also have an "enemy_cost" in upgrades.json, which is what enemies pay for it in place of its cost.
 
 The numbers inside each upgrade are its _limits_, listed in order in upgrades.json (for example `"limits": [1, 4]`). In a description, {1} is replaced by the first limit, {2} by the second, and so on. Limits that aren't in the description still work. This is what each limit controls:

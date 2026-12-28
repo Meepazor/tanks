@@ -27,9 +27,9 @@ def looks(mode):
 
 
 def themes(categories, mode="T"):
-    """One look for each category. A merged level has two, one for each half."""
+    """One look for each category. A merged level has two, one for each half. The sea is the same on every path."""
     chosen = [TERRAIN[c] for c in categories if c in TERRAIN] or [TERRAIN["basic"]]
-    return [t["theme"] | (t["ships"]["theme"] if mode == "S" else {}) for t in chosen]
+    return [t["theme"] | (TERRAIN["ships_sea"] if mode == "S" else {}) for t in chosen]
 
 
 def features(categories):

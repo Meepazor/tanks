@@ -56,12 +56,23 @@ settings/
         hits, hits_per_position: how much the base can take     ship_hits: times that for the Ships mode
         extra_hits: added to the hits of the base or command post last, whatever the Position or mode
         guard_tiles: how close the guards stay to the command post
-    tanks.json         colours and shapes
+    tanks.json         colours and shapes. category_colours are the four paths' colours on the map, Shop and Mastery screens
     upgrades.json      every upgrade: cost, category, modes, requirements, enemy_weight, limits
         modes: which modes it is in: "T" for tanks, "P" for planes, "S" for ships, or several, as in "TPS". "" turns it off
         enemy_cost: what enemies pay for it, if that is different from its cost
+        not_for: enemy types it doesn't suit, as in ["heavy", "sniper"]. Levels with one of them never pick it for enemies
         ships: a different name, description or limits for the Ships mode
         limits: the numbers it uses. {1} in a description shows the first, {2} the second
+    enemies.json       the special types of enemy. Changes to the first three lines only affect levels revealed afterwards
+        enabled: false makes every enemy basic, including in levels already revealed
+        most_percent: the most enemies in a level that can have a type, rounded down
+        chance: how likely each of those places is to be used, as a %
+        from: the first Position     weight: how common it is next to the others     most: the most in one level
+        size, speed, bullet_speed, turret_turn (how fast its gun turns): % of a basic enemy's
+        reload: % of a basic enemy's time between shots, so higher is slower
+        limits: sniper - seconds of warning, seconds the line holds still, distance it keeps in tiles
+                rusher - most tiles it shoots from, tiles it backs off at, seconds it backs off for
+                heavy - width of its plate in degrees     support - seconds between shields, reach in tiles, most at once
     bosses.json        the four bosses: names, descriptions and limits (the numbers they use)
         minelayer: seconds between mines, most mines, seconds to arm, trigger distance in tiles, seconds to explode
         mortar: shells, seconds between volleys, seconds in the air, blast in tiles, spread in tiles
@@ -71,6 +82,7 @@ settings/
     terrain.json       what each path adds to its levels, and its colours (S speed, D defence, A attack, U utility)
         share: how much of the open floor it covers, plus share_per_position for each Position, up to most_share
         merged_share: how much of that is used when a level has two paths
+        ships_sea: the colour and ripples of the water on every level in the Ships mode
         patch: smallest and largest patch, in tiles     gap: empty tiles between patches
         clear: tiles kept free around where tanks start
         limits: ice - % faster, grip (lower is more slippery)     barrels - blast in tiles, delay between barrels
@@ -78,7 +90,7 @@ settings/
                 wind - push as % of a plane's starting speed
                 clouds - distance planes are seen from in tiles, seconds a plane shows for after shooting
         planes: an extra feature that is only in Planes mode, with the same settings (and lane_width in tiles, for wind)
-        ships: what the feature becomes in the Ships mode, and the colour of the sea
+        ships: what the feature becomes in the Ships mode
             limits: floes (ice) - pushes to break it, seconds between pushes     sea_mines - as for barrels
                     whirlpools - seconds spinning, most tiles thrown, speed thrown at
         colour, edge: the feature itself
@@ -111,6 +123,7 @@ python/
     canvas.py    fits the screens to the window's size
     modes.py     the Planes and Ships modes' settings, words and unlocks    mastery.py  points kept between runs
     goals.py     level goals other than destroying every enemy
+    enemy_types.py  the Sniper, Rusher, Heavy and Support     toy_types.py  their toy box look
     layouts.py   reads the wall layouts and builds levels from them
     terrain.py   places ice, water, barrels and jump pads
     effects.py   shake, debris and tracks   ground.py    draws the floor and keeps it

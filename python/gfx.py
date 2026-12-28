@@ -4,7 +4,7 @@ import math
 
 import pygame
 
-from . import SETTINGS, terrain
+from . import SETTINGS, enemy_types, terrain
 from .canvas import crisp
 from .core import CFG, FROST_CELL, TILE
 from .effects import EFFECTS
@@ -72,16 +72,17 @@ def tile(name):
 def tank_part(part, look, pixels, angle):
     """A hull or turret, a biplane or its gun, or a ship or one of its guns, resized and turned in 16 steps."""
     step = round(angle / (math.pi / 8)) % 16
+    base = part.split("_")[-1]           # "sniper_gun" is a kind of gun
 
     def make():
-        palette = {"o": COLOURS["o"], "t": look["tracks"], "l": look["track_light"],
+        palette = COLOURS["types"] | {"o": COLOURS["o"], "t": look["tracks"], "l": look["track_light"],
                    "b": look["body"], "h": look["highlight"]}
-        if part in ("gun", "cannon"):    # stands out from the rest, to show where it is aiming
+        if base in ("gun", "cannon"):    # stands out from the rest, to show where it is aiming
             palette["l"] = palette["h"] = GUN_COLOUR
         img = sprite(SPRITES[part], palette)
-        whole = 11 if part in ("plane", "gun") else len(SPRITES["hull"])     # wings reach a little past the edge
+        whole = 11 if base in ("plane", "gun") else len(SPRITES["hull"])     # wings reach a little past the edge
         size = max(6, round(len(SPRITES[part][0]) * pixels / whole))
-        if part == "cannon":             # any smaller and its thin barrel would vanish
+        if base == "cannon":             # any smaller and its thin barrel would vanish
             size = max(size, len(SPRITES[part]))
         img = pygame.transform.scale(img, (size, size))
         return pygame.transform.rotate(img, -step * 22.5)
@@ -95,6 +96,11 @@ GUN_COLOUR = (232, 236, 244)
 
 PARTS = {"tank": ("hull", "turret"), "plane": ("plane", "gun"), "ship": ("ship", "cannon")}      # body and gun
 GUN_SPOTS = (-0.45, 0.45)                # where a ship's guns are along it, compared with a tank's size
+
+
+def parts_of(craft, kind=None):
+    """The names of its body and gun sprites. Each special type of enemy has its own, or uses the normal ones."""
+    return tuple(own if (own := f"{kind}_{part}") in SPRITES else part for part in PARTS[craft])
 
 
 def shadow_of(img):
@@ -297,6 +303,45 @@ def boss_marks(tank):
     return marks
 
 
+WARD = tuple(COLOURS["types"]["v"])      # a Support, and the shields it gives
+
+
+def plate(r, aim):
+    """A Heavy's steel plate, as (colour, x, y, radius) from its middle, in drawing order."""
+    half = math.radians(enemy_types.limit("heavy")) / 2
+    count = max(2, round(r * half * 2 / 5))
+    points = [(math.cos(a) * r, math.sin(a) * r) for a in (aim - half + half * 2 * i / count for i in range(count + 1))]
+    return [(colour, x, y, radius) for colour, radius in ((COLOURS["o"], 5), (COLOURS["types"]["s"], 3)) for x, y in points]
+
+
+def icon_plate(craft, kind, zoom):
+    """The same for an icon that faces up. A ship's would not fit."""
+    return [(colour, x * zoom * 0.35, y * zoom * 0.35, r * zoom * 0.27)
+            for colour, x, y, r in plate(24, -math.pi / 2)] if kind == "heavy" and craft != "ship" else []
+
+
+def type_marks(tank):
+    """What is drawn over a special enemy, besides its own sprite: a Heavy's plate and a Rusher's exhaust."""
+    if tank.type == "heavy":
+        return [(colour, tank.x + x, tank.y + y - 20 * tank.height, radius) for colour, x, y, radius in plate(tank.span + 6, tank.aim)]
+    if tank.type == "rusher" and tank.moving:
+        flicker = 1 + int((tank.x + tank.y) / 7) % 2
+        dx, dy = math.cos(tank.heading), math.sin(tank.heading)
+        return [(colour, tank.x - dx * (tank.span + back), tank.y - dy * (tank.span + back), radius)
+                for colour, back, radius in (((255, 120, 40), 2 + 2 * flicker, 4), ((255, 225, 110), 1, 3))]
+    return []
+
+
+def ward_beams(combat):
+    """Points between each Support and the enemies it is shielding."""
+    points = []
+    for tank in combat.tanks:
+        if tank.warded and max(tank.cover, tank.ward.cover) < 0.95:
+            a, count = tank.ward, int(math.dist((tank.x, tank.y), (tank.ward.x, tank.ward.y)) / 12)
+            points += [(a.x + (tank.x - a.x) * i / count, a.y + (tank.y - a.y) * i / count) for i in range(2, count - 1)]
+    return points
+
+
 PALE = (244, 244, 244)
 
 
@@ -385,13 +430,15 @@ class PixelStyle:
                 height = (4 - step) * 6
                 canvas.fill(colour, (left, cy if dy > 0 else cy - height, 6, height))
 
-    def tank_icon(self, canvas, look, x, y, zoom=2, craft="tank"):
-        body, gun = PARTS[craft]
+    def tank_icon(self, canvas, look, x, y, zoom=2, craft="tank", kind=None):
+        body, gun = parts_of(craft, kind)
         spots = [(body, 0)] + [(gun, along * 12 * zoom) for along in (GUN_SPOTS if craft == "ship" else (0,))]
         for part, along in spots:
             img = tank_part(part, look, 11 if craft == "plane" else 12, -math.pi / 2)
             size = zoom * canvas.scale
             canvas.blit_centred(crisp(img, (img.get_width() * size, img.get_height() * size)), x, y - along)
+        for colour, dx, dy, r in icon_plate(craft, kind, zoom):
+            canvas.fill(colour, (x + dx - r, y + dy - r, r * 2, r * 2))
 
     def map_node(self, canvas, x, y, r, first, second, border):
         """A level on the map, split diagonally when it has two categories."""
@@ -431,7 +478,7 @@ class PixelStyle:
             pygame.draw.circle(surf, (120, 100, 84), (x, y), pixels // 2 - 1)
             y -= round(tank.height * 10)
             pixels += round(tank.height * 5)
-        body, gun = PARTS[tank.craft]
+        body, gun = parts_of(tank.craft, tank.type)
         for part, angle, along in [(body, tank.heading, 0)] + [
                 (gun, tank.aim, spot * pixels) for spot in (GUN_SPOTS if tank.ship else (0,))]:
             img = tank_part(part, look_of(self.art, tank), pixels, angle)
@@ -439,7 +486,7 @@ class PixelStyle:
                 left, top = round(math.cos(tank.heading) * along), round(math.sin(tank.heading) * along)
                 surf.blit(img, (x + left - img.get_width() // 2, y + top - img.get_height() // 2))
                 continue
-            if part == "plane":
+            if part == body and tank.plane:
                 surf.blit(faded(shadow_of(img), tank), (x - img.get_width() // 2 + 2, y - img.get_height() // 2 + 4))
             surf.blit(faded(img, tank), (x - img.get_width() // 2, y - img.get_height() // 2))
         pixels = round(pixels * tank.span / tank.r)      # so that rings go right round a ship
@@ -452,6 +499,8 @@ class PixelStyle:
             pixel_ring(surf, (244, 244, 244), x, y, r + 1, arc, gap=4)
         if tank.protect > 0 and (tank.ups.get("reactive_armor") or tank.ups.get("rewind")):
             pixel_ring(surf, (255, 220, 80), x, y, pixels * 0.5 + 5, gap=2)
+        if tank.warded:
+            pixel_ring(surf, WARD, x, y, pixels * 0.5 + 5, gap=2)
         for i in range(3 if tank.stun > 0 else 0):       # stars going round
             a = tank.stun * 6 + i * math.tau / 3
             surf.fill((255, 240, 120), (round(x + math.cos(a) * 6) - 1, round(y - 6 + math.sin(a) * 2) - 1, 2, 2))
@@ -616,6 +665,11 @@ class PixelStyle:
                 block_at((255, 240, 120), bomb.x, bomb.y, size - 2)
         for x, y in laser:
             block_at((235, 50, 60), x, y, 1)
+        for points, held in enemy_types.aim_lines(combat):       # closer together once it stops following
+            for x, y in points[4::1 if held else 2]:
+                block_at((255, 60, 60), x, y, 2 if held else 1)
+        for x, y in ward_beams(combat):
+            block_at(WARD, x, y, 1)
         for s in combat.slides:
             x, y = s.place
             kind = "wall" if s.kind == "wall" else "steel" if s.kind else "crate"
@@ -641,7 +695,7 @@ class PixelStyle:
                         block_at(colour, tank.x - math.cos(tank.heading) * back - math.sin(tank.heading) * side,
                                  tank.y - math.sin(tank.heading) * back + math.cos(tank.heading) * side, 2)
             self.draw_tank(w, tank)
-            for colour, x, y, r in boss_marks(tank):
+            for colour, x, y, r in boss_marks(tank) + type_marks(tank):
                 block_at(colour, x, y, max(1, round(r * 2 / U)))
             for x, y, r, part in smoke(combat, tank):
                 block_at(mix((60, 58, 66), (190, 190, 198), part), x, y, max(1, round(r / U)))

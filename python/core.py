@@ -4,7 +4,7 @@ import math
 import random
 from collections import deque
 
-from . import SETTINGS, bosses, goals, layouts, terrain
+from . import SETTINGS, bosses, enemy_types, goals, layouts, terrain
 from .modes import CRAFT, PLANES, SHIPS
 from .upgrades import ELEMENTS, limit, roll_enemy_upgrades
 
@@ -222,6 +222,7 @@ class Level:
     goal = None                       # a kind from goals.json, or None to destroy every enemy
     post = None                       # the tile of the base or command post
     spared = 0                        # enemies still standing when it was first beaten
+    types = {}                        # shape index -> special type from enemies.json. The rest are basic
 
     def __init__(self, position, budget=0, categories="", seed=None, mode="T"):
         rng = random.Random(seed)
@@ -232,12 +233,15 @@ class Level:
             self.goal = goals.choose(self.key, categories, CFG["level_goal_chance"])
         self.enemies, shared = [], None            # (cell, shape index, is boss, upgrades)
         count = enemy_count(position) + (CFG["level_goal_extra_enemies"] if self.goal else 0)
-        for i, cell in enumerate(self.lay_out(rng, count)):
+        cells = self.lay_out(rng, count)           # first, as it can take the goal away
+        self.types = enemy_types.choose(self.key, position, count)
+        for i, cell in enumerate(cells):
             boss = has_boss(position) and i == 0
             if shared is not None and not boss:
                 ups = dict(shared)
             else:
-                ups = roll_enemy_upgrades(budget * (1.5 if boss else 1), self.categories, rng, mode) if position else {}
+                kinds = set() if boss else set(self.types.values()) if CFG["enemies_share_upgrades"] else {self.types.get(i)}
+                ups = roll_enemy_upgrades(budget * (1.5 if boss else 1), self.categories, rng, mode, kinds) if position else {}
                 if CFG["enemies_share_upgrades"] and not boss:
                     shared = ups
             self.enemies.append((cell, i, boss, ups))
@@ -334,7 +338,11 @@ class Tank:
         self.gust = (0.0, 0.0)          # how fast the wind is pushing it
         self.shown = 0.0                # seconds a cloud can't hide it for, after shooting
         self.cover = 0.0                # how hidden it looks, from 0 to 1
-        self.special = 0.0              # seconds until a boss's next move
+        self.special = 0.0              # seconds until a boss's or a Support's next move
+        self.type = None                # which special type of enemy it is, from enemies.json
+        self.turret_turn = 1.0          # how fast an enemy's gun turns, compared with normal
+        self.sight = None               # for a Sniper: seconds until it fires, while its line shows
+        self.ward = None                # the Support whose shield it has, which stops one hit
         self.charge = None              # for the Ram: [direction, seconds of warning left]
         self.asleep = False             # stands still and never shoots, for the tutorial
         self.post = False               # not a tank at all, but the base or command post of a level's goal
@@ -421,6 +429,11 @@ class Tank:
     @property
     def hits_left(self):
         return self.armour + math.ceil(self.hull)
+
+    @property
+    def warded(self):
+        """Shielded by a Support that is still there."""
+        return self.ward is not None and self.ward.alive
 
     @property
     def swept(self):
@@ -557,6 +570,8 @@ class Combat:
                 bosses.prepare(t, level, self.rng)
             self.setup_ai(t, self.rng.choice(("direct", "lead", "middle")),
                           self.rng.choice(("chase", "random", "patrol")))
+            if shape in level.types and not boss:
+                enemy_types.prepare(t, level.types[shape])
             alt = [n for n, k in (("wall", "temporary_wall"), ("big", "big_bullet")) if ups.get(k)]
             if ups.get("bombertank"):
                 t.rmb = self.rng.choice(alt) if alt else "bomb"
@@ -598,7 +613,7 @@ class Combat:
             self.post.hull = self.post.full_hull = float(
                 goals.base_hits(level.position, self.mode) if ours else self.goal_amount)
             self.tanks_all.append(self.post)
-            for t in self.originals[::2]:           # half of them go for the base, or guard the command post
+            for t in enemy_types.volunteers(self.originals, self.goal):
                 t.path, t.patrol = [], []
                 if ours:
                     t.quest, t.move_style = self.post, "chase"
@@ -720,6 +735,11 @@ class Combat:
         """Where an enemy aims from. A ship lines up one gun at a time, as its two shots could pass either side."""
         return self.guns(tank)[tank.gunner]
 
+    def loaded(self, tank):
+        """Could it shoot normal bullets now, from every gun?"""
+        return tank.cooldown <= 0 and sum(
+            b.owner is tank and b.limited for b in self.bullets) <= tank.max_bullets - len(self.guns(tank))
+
     def fire(self, tank, big=False):
         """Shoot every gun at once. Ships have two, and need enough bullets left for both."""
         if not tank.alive or tank.helpless or tank.cooldown > 0:
@@ -728,7 +748,7 @@ class Combat:
         if big:
             if tank.big_left < len(guns):
                 return False
-        elif sum(b.owner is tank and b.limited for b in self.bullets) > tank.max_bullets - len(guns):
+        elif not self.loaded(tank):
             return False
         base = CFG["player_fire_delay"] if tank.player else self.rng.uniform(*CFG["enemy_fire_delay"])
         tank.cooldown = base * tank.reload
@@ -1303,6 +1323,10 @@ class Combat:
                 return
         if attacker.team == 1 and tank.team == 1:
             self.stats["friendly"] = True
+        if tank.warded:
+            tank.ward = None
+            self.events.append(("hit", tank.x, tank.y))
+            return
         if tank.armour > 0:
             tank.armour -= 1
             self.events.append(("hit", tank.x, tank.y))
@@ -1793,13 +1817,16 @@ class Combat:
             foes = self.visible_foes(tank)
             if foes:
                 prey = tank.quest if tank.quest in foes else min(foes, key=lambda t: dist(tank, t))
-                if dist(tank, prey) < 2 * TILE:
-                    tank.wander, tank.path = 3.0, []
+                near, rest = (enemy_types.limit("rusher", n) for n in (2, 3)) if tank.type == "rusher" else (2, 3.0)
+                if dist(tank, prey) < near * TILE:
+                    tank.wander, tank.path = rest, []
                 elif tank.repath <= 0:
                     goal = cell_of(prey.x, prey.y)
                     beside = self.grid.neighbours(goal) if prey.post else [goal]
                     tank.path = self.grid.search(here, lambda c: c in beside) or tank.path
                     tank.repath = 0.5
+        elif tank.type in ("sniper", "support") and not tank.avoid:
+            tank.path = enemy_types.route(self, tank, here)
         if not tank.path:
             self.trim_patrol(tank, here)
             if tank.move_style == "patrol" and tank.patrol and not tank.avoid:
@@ -1922,12 +1949,14 @@ class Combat:
         if breaching:
             point = centre(tank.breach)
             want = math.atan2(point[1] - oy, point[0] - ox)
-        turn = math.radians(CFG["enemy_turret_turn_degrees"]) * dt
+        turn = math.radians(CFG["enemy_turret_turn_degrees"]) * tank.turret_turn * dt
         tank.aim += max(-turn, min(turn, angle_diff(want, tank.aim)))
         if tank.shield not in (None, "bubble") or abs(angle_diff(want, tank.aim)) > 0.06 or not (direct or banking or breaching):
             return                       # hold fire without a shot, or behind a shield that shooting would drop
         careful = CFG["enemies_avoid_hitting_allies"] and not ally and not banking
         if careful and self.ally_in_way(tank, point):
+            return
+        if tank.type and not ally and not enemy_types.ready(self, tank, target, breaching):
             return
         if tank.rmb == "big" and tank.big_left and tank.cooldown <= 0 and not breaching:
             self.fire(tank, big=True)
@@ -2046,6 +2075,8 @@ class Combat:
                 pass
             elif t.kind and not t.flight and bosses.act(self, t, dt):
                 pass                     # charging, for example
+            elif t.type and not t.flight and enemy_types.act(self, t, dt):
+                pass                     # a Sniper taking aim
             elif not (t.player or t.flight or t.asleep) and (
                     not t.decoy or t.maker.ups.get("wandering_decoy") or t.maker.ups.get("armed_decoy")):
                 self.think(t, dt)
@@ -2200,6 +2231,11 @@ class Combat:
                         self.events.append(("hit", b.x, b.y))
                         if b.element == "fire" and b.owner.ups.get("burn_through"):
                             t.shield, b.alive = None, False
+                    break
+                if (gap <= t.span + 9 + b.r and enemy_types.plated(t, b.x, b.y)
+                        and b.vx * (t.x - b.x) + b.vy * (t.y - b.y) > 0):        # stopped by a Heavy's plate
+                    b.alive = False
+                    self.events.append(("hit", b.x, b.y))
                     break
                 if t.gap_to(b.x, b.y) <= t.girth * 0.9 + b.r:
                     b.alive = False

@@ -6,6 +6,7 @@ from datetime import datetime
 
 from . import GAME
 from .core import CFG, Grid, Level
+from .enemy_types import BY_NAME as TYPES_BY_NAME, CONFIG as ENEMY_TYPES
 from .goals import BY_KIND as GOALS_BY_KIND
 from .levelmap import LevelMap
 from .modes import MODES
@@ -272,7 +273,10 @@ def write_level(parent, level):
     if level.spared:
         e.set("spared", str(level.spared))
     for cell, shape, boss, upgrades in level.enemies:
-        add_upgrades(ET.SubElement(e, "enemy", cell=cell_text(cell), shape=str(shape), boss=str(int(boss))), upgrades)
+        enemy = ET.SubElement(e, "enemy", cell=cell_text(cell), shape=str(shape), boss=str(int(boss)))
+        if shape in level.types:
+            enemy.set("type", level.types[shape])
+        add_upgrades(enemy, upgrades)
 
 
 def read_level(e, node, mode="T"):
@@ -294,6 +298,8 @@ def read_level(e, node, mode="T"):
         level.grid.water.add(level.post)
     level.enemies = [(cell_from(t.get("cell")), int(t.get("shape")), t.get("boss") == "1", enemy_upgrades(t, mode))
                      for t in e.findall("enemy")]
+    level.types = {int(t.get("shape")): t.get("type") for t in e.findall("enemy")      # none in older saves
+                   if t.get("type") in TYPES_BY_NAME and ENEMY_TYPES["enabled"]}
     tanks = [level.player_cell] + [cell for cell, _, _, _ in level.enemies]
     if len(tanks) < 2 or not all(level.grid.is_open(c) for c in tanks):
         raise ValueError(phrase("problems.save_level"))

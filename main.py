@@ -10,7 +10,7 @@ os.environ.setdefault("SDL_WINDOWS_DPI_AWARENESS", "permonitorv2")
 
 import pygame
 
-from python import SETTINGS, bosses, gfx, goals, saves, terrain
+from python import SETTINGS, bosses, enemy_types, gfx, goals, saves, terrain
 from python.audio import Audio
 from python.canvas import Canvas
 from python.core import CFG, TILE, Combat, centre
@@ -785,6 +785,8 @@ class Game:
             if node.level.goal:
                 lines.append((goals.words(node.level, "line", self.mode), self.ui["gold"]))
             lines.append((phrase("map.enemies", count=len(node.level.enemies)), WHITE))
+            if node.level.types:
+                lines.append((phrase("map.types", types=enemy_types.summary(node.level.types.values())), WHITE))
             if node.beaten:
                 lines.append((phrase("map.beaten"), self.ui["muted"]))
             if self.run_state.count("scout"):
@@ -827,22 +829,27 @@ class Game:
             t, x, y = group[0], 14 + (i % columns) * 316, 462 + (i // columns) * row_height
             gap = 44 if t.plane else 34
             for j, other in enumerate(group):
-                self.style.tank_icon(self.canvas, gfx.look_of(ART, other), x + 15 + j * gap, y + 15, craft=t.craft)
+                self.style.tank_icon(self.canvas, gfx.look_of(ART, other), x + 15 + j * gap, y + 15, craft=t.craft, kind=other.type)
+                if len(group) > 1:       # each icon explains itself; the rest of the row is about all of them
+                    self.hovers.append(((x + j * gap, y, 30, 30), self.enemy_name(other), other.ups, self.about_enemy(other)))
             if t.boss:                # gold frame marks the boss
                 self.canvas.frame(self.ui["gold"], (x - 7, y - 7, 44, 44), 3)
             left = 40 + (len(group) - 1) * gap
             ups = ", ".join(self.upgrade(n)["name"] + (f" x{k}" if k > 1 else "") for n, k in t.ups.items())
-            name = bosses.BY_NAME[t.kind]["name"] if t.kind else phrase("general.enemy_tank")
+            name, types = self.enemy_name(t), enemy_types.summary(other.type for other in group)
             ups = ups or phrase("general.no_upgrades")
-            if t.kind or len(group) > 1:
-                ups = phrase("preview.boss_upgrades" if t.kind else "preview.all_upgrades", name=name, count=len(group), upgrades=ups)
+            if t.kind or t.type or len(group) > 1:
+                ups = phrase("preview.boss_upgrades" if t.kind else "preview.type_upgrades" if len(group) == 1 else
+                             "preview.all_types" if types else "preview.all_upgrades",
+                             name=name, count=len(group), types=types, upgrades=ups)
             lines = self.wrap(ups, self.small, (W - 28 if grouped else 308) - left)
             room = max(1, row_height // 16 - 1)    # leave a gap between rows
             if len(lines) > room:        # say so rather than silently cutting the list
                 lines = lines[:room - 1] + [phrase("preview.more")]
             for j, line in enumerate(lines):
                 self.text(line, (x + left, y + j * 16), self.small)
-            self.hovers.append(((x, y, W - 28 if grouped else 306, row_height), name, t.ups, self.about_boss(t)))
+            self.hovers.append(((x, y, W - 28 if grouped else 306, row_height), phrase("general.enemy_tank") if len(group) > 1 else name, t.ups,
+                                "" if len(group) > 1 else self.about_enemy(t)))
         run = self.run_state
         scouting = run.count("scout") and not self.node.beaten
         if scouting:
@@ -868,10 +875,9 @@ class Game:
             if t.post:
                 self.hovers.append(((wx + t.x * scale - r, wy + t.y * scale - r, r * 2, r * 2), *self.about_goal()))
                 continue
-            name = bosses.BY_NAME[t.kind]["name"] if t.kind and not t.extra else phrase(
-                "preview.your_tank" if t.player else "preview.friendly_tank" if t.team == 0 else
-                "preview.extra_tank" if t.extra else "general.enemy_tank")
-            self.hovers.append(((wx + t.x * scale - r, wy + t.y * scale - r, r * 2, r * 2), name, t.ups, self.about_boss(t)))
+            name = phrase("preview.your_tank" if t.player else "preview.friendly_tank" if t.team == 0 else
+                          "preview.extra_tank") if t.team == 0 or t.extra else self.enemy_name(t)
+            self.hovers.append(((wx + t.x * scale - r, wy + t.y * scale - r, r * 2, r * 2), name, t.ups, self.about_enemy(t)))
         for x, y in self.combat.gears:
             self.hovers.append(((wx + x * scale - 16, wy + y * scale - 16, 32, 32), *self.about_goal()))
         for feature in terrain.features(self.level.categories):       # and so do the level's own features
@@ -897,9 +903,14 @@ class Game:
             feature = feature | {"description": feature["plane_description"]}
         return describe(feature)
 
-    def about_boss(self, tank):
+    def enemy_name(self, tank):
+        """Which boss or special type it is, or that it is a normal enemy."""
+        kind = bosses.BY_NAME.get(tank.kind) or enemy_types.BY_NAME.get(tank.type)
+        return kind["name"] if kind else phrase("general.enemy_tank")
+
+    def about_enemy(self, tank):
         if not tank.kind:
-            return ""
+            return describe(enemy_types.BY_NAME[tank.type]) if tank.type else ""
         return phrase("preview.about_boss", hits=CFG["boss_extra_hits"] + math.ceil(tank.full_hull),
                       attack=describe(bosses.BY_NAME[tank.kind]))
 

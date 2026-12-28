@@ -121,10 +121,12 @@ def enemy_can_take(u, owned):
     return not (u.get("needs_bombertank") and not owned.get("bombertank"))
 
 
-def roll_enemy_upgrades(budget, level_cats, rng, mode="T"):
+def roll_enemy_upgrades(budget, level_cats, rng, mode="T", kinds=()):
+    """Random upgrades worth up to the budget. None of them are "not_for" any of the kinds of enemy given."""
     owned, spent = {}, 0
+    usable = [u for u in UPGRADES if in_mode(u, mode) and not set(u.get("not_for", ())) & set(kinds)]
     while True:
-        pool = [u for u in UPGRADES if in_mode(u, mode) and enemy_can_take(u, owned)]
+        pool = [u for u in usable if enemy_can_take(u, owned)]
         themed = [u for u in pool if set(cats(u)) & set(level_cats)]
         if not themed or rng.random() < 0.5 ** len(level_cats):
             choices, weights = pool, [u.get("enemy_weight", 1) for u in pool]

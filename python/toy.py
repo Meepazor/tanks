@@ -3,13 +3,14 @@ import math
 
 import pygame
 
-from . import terrain
+from . import enemy_types, terrain
 from .core import CFG, FROST_CELL, TILE, cell_of
-from .gfx import (DEEP, EARTH, ELEMENT_COLOURS, FOAM, GEAR, GUN_COLOUR, GUN_SPOTS, PARTS, PAD_COLOURS, PORTAL_COLOURS, SHELL_COLOUR, boss_marks,
+from .gfx import (DEEP, EARTH, ELEMENT_COLOURS, FOAM, GEAR, GUN_COLOUR, GUN_SPOTS, PAD_COLOURS, PORTAL_COLOURS, SHELL_COLOUR, WARD, boss_marks,
                   charge_path, cracks,
-                  drawn_tanks, faded, gear_marks, lane_floor, look_of, open_sides, post_marks, shade, shadow_of, shell_at, smoke, swirls, track_bars,
-                  track_colour, wind_marks, zigzag)
+                  drawn_tanks, faded, gear_marks, icon_plate, lane_floor, look_of, open_sides, parts_of, post_marks, shade, shadow_of, shell_at, smoke, swirls, track_bars,
+                  track_colour, type_marks, ward_beams, wind_marks, zigzag)
 from .ground import Ground
+from .toy_types import draw_type
 
 INK = (38, 40, 52)
 
@@ -103,9 +104,11 @@ class ToyStyle:
         pygame.draw.polygon(canvas.surface, colour, outline)
         pygame.draw.aalines(canvas.surface, colour, True, outline)
 
-    def tank_icon(self, canvas, look, x, y, zoom=2, craft="tank"):
-        for img, dx, dy in self.tank_images(look, round(14 * zoom * canvas.scale), -math.pi / 2, -math.pi / 2, craft):
+    def tank_icon(self, canvas, look, x, y, zoom=2, craft="tank", kind=None):
+        for img, dx, dy in self.tank_images(look, round(14 * zoom * canvas.scale), -math.pi / 2, -math.pi / 2, craft, kind):
             canvas.blit_centred(img, x + dx / canvas.scale, y + dy / canvas.scale)
+        for colour, dx, dy, r in icon_plate(craft, kind, zoom):
+            self.disc(canvas.surface, colour, *canvas.at(x + dx, y + dy), r * canvas.scale)
 
     def map_node(self, canvas, x, y, r, first, second, border):
         """A level on the map, split diagonally when it has two categories."""
@@ -130,10 +133,10 @@ class ToyStyle:
         canvas.surface.blit(self.cache[key], (round(x) - r, round(y) - r))
 
     # ---- tanks ----
-    def tank_images(self, look, size, heading, aim, craft="tank"):
+    def tank_images(self, look, size, heading, aim, craft="tank", kind=None):
         """The body and then each gun, drawn large once, then turned and shrunk smoothly: (image, x, y from the middle)."""
         images = []
-        body, gun = PARTS[craft]
+        body, gun = parts_of(craft, kind)
         for part, angle, along in [(body, heading, 0)] + [
                 (gun, aim, spot * size) for spot in (GUN_SPOTS if craft == "ship" else (0,))]:
             step = round(angle / (math.tau / 72)) % 72
@@ -149,6 +152,8 @@ class ToyStyle:
 
     def draw_part(self, part, look, times):
         """A part on a 144 pixel square where the hull is 96 wide, facing right. All sizes are multiplied."""
+        if "_" in part:                  # a special type of enemy
+            return draw_type(part, look, times)
         surf = pygame.Surface((144 * times, 144 * times), pygame.SRCALPHA)
         body, high, track = look["body"], look["highlight"], look["tracks"]
 
@@ -460,6 +465,11 @@ class ToyStyle:
             dot((255, 170, 50), bomb.x + bomb.r * 0.7, bomb.y - bomb.r * 0.9, 3)
         for x, y in laser:
             dot((235, 50, 60), x, y, 1.6)
+        for points, held in enemy_types.aim_lines(combat):       # closer together once it stops following
+            for x, y in points[4::1 if held else 2]:
+                dot((255, 50, 60), x, y, 3 if held else 1.8)
+        for x, y in ward_beams(combat):
+            dot(WARD, x, y, 2)
         for s in combat.slides:
             wall = terrain.theme_at(combat.themes, s.cell, grid.w)["wall"]
             self.block(w, s.place, wall if s.kind == "wall" else
@@ -491,13 +501,13 @@ class ToyStyle:
             up = tank.height             # a jumping tank is drawn larger, above its shadow
             size, y = max(8, round(tank.size * (1 + 0.3 * up) * d)), tank.y - 20 * up
             for i, (img, dx, dy) in enumerate(
-                    self.tank_images(look_of(self.art, tank), size, tank.heading, tank.aim, tank.craft)):
+                    self.tank_images(look_of(self.art, tank), size, tank.heading, tank.aim, tank.craft, tank.type)):
                 left, top = tank.x * d - img.get_width() / 2 + dx, y * d - img.get_height() / 2 + dy
                 if i == 0 and tank.craft != "tank":
                     far = (3, 5) if tank.ship else (6, 12)
                     w.blit(faded(shadow_of(img), tank), (round(left + far[0] * d), round(top + far[1] * d)))
                 w.blit(faded(img, tank), (round(left), round(top)))
-            for mark in boss_marks(tank):
+            for mark in boss_marks(tank) + type_marks(tank):
                 dot(*mark)
             for sx, sy, r, part in smoke(combat, tank):
                 dot((*shade((60, 58, 66), part * 0.6), 60 + 20 * round(7 * (1 - part))), sx, sy, r)
@@ -505,6 +515,8 @@ class ToyStyle:
                 dot((225, 232, 244), tank.x, y, tank.span * (1.3 + 0.35 * up) + i * 4, 2)
             if tank.protect > 0 and (tank.ups.get("reactive_armor") or tank.ups.get("rewind")):
                 dot((255, 214, 90, 200), tank.x, y, tank.span + 13, 3)
+            if tank.warded:
+                dot(WARD, tank.x, y, tank.span + 14, 3)
             if tank is combat.marked and combat.time > 0:
                 dot(self.ui["gold"], tank.x, y, tank.span + 17, 3)
             for i in range(3 if tank.stun > 0 else 0):   # stars going round

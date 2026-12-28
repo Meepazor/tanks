@@ -1,0 +1,15 @@
+{
+  "enabled": true,
+  "most_percent": 40,
+  "chance": 75,
+  "types": [
+    {"internal_name": "sniper", "name": "Sniper", "description": "Keeps its distance. A red line shows where it is aiming, then {1}s later it fires one very fast shot. The line stops following you just before that",
+     "from": 2, "weight": 1, "most": 2, "size": 100, "speed": 90, "bullet_speed": 200, "reload": 150, "turret_turn": 100, "limits": [1, 0.35, 5]},
+    {"internal_name": "rusher", "name": "Rusher", "description": "Small and fast. Heads straight for you, and only shoots within {1} tiles",
+     "from": 2, "weight": 1, "most": 2, "size": 90, "speed": 145, "bullet_speed": 100, "reload": 75, "turret_turn": 120, "limits": [4, 1.2, 1]},
+    {"internal_name": "heavy", "name": "Heavy", "description": "Large and slow. The steel plate in front of its gun stops every bullet, so hit it from the side or behind, or use bombs",
+     "from": 3, "weight": 1, "most": 1, "size": 115, "speed": 65, "bullet_speed": 100, "reload": 100, "turret_turn": 15, "limits": [90]},
+    {"internal_name": "support", "name": "Support", "description": "Stays near other enemies and rarely shoots. Every {1} seconds it gives one within {2} tiles a shield that stops one hit. Destroying it removes its shields",
+     "from": 4, "weight": 1, "most": 1, "size": 100, "speed": 100, "bullet_speed": 100, "reload": 250, "turret_turn": 100, "limits": [5, 4, 2]}
+  ]
+}

@@ -2,9 +2,9 @@
 
 How the game compares with a typical ~£10 indie roguelike, as a frame of reference only. It isn't planned for sale.
 
-**Last updated:** 27 December 2026
+**Last updated:** 28 December 2026
 
-**Overall: about 55%** (was 35–40% at the first review)
+**Overall: about 55–60%** (was 35–40% at the first review)
 
 These percentages are judgements based on the code, the design documents and simulated fights. They don't come from playing the game, so they can't say how fun or fair it feels. "100%" means what a player would expect for about £10, not perfection.
 
@@ -14,7 +14,7 @@ These percentages are judgements based on the code, the design documents and sim
 | ------------------------------- | ------------ | ------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | Upgrades and builds             | 80–90%       | 85–90% | 100 upgrades, many of which combine well. Still the standout                                                                                                 |
 | Core systems (map, Shop, saves) | 70–80%       | 80%    | All working. The map only offers fights, with no other kinds of stop                                                                                         |
-| Enemies                         | 35%          | 40%    | They move around the level properly and use its features, but all share one basic body and way of fighting                                                   |
+| Enemies                         | 35%          | 60%    | Sniper, Rusher, Heavy and Support each look and fight differently in all three modes, mixed with basic enemies. Later levels bring no new types              |
 | Level variety                   | 25%          | 70%    | Eight wall layouts, and four themed paths, each with its own feature, colours and level goal. Bosses still fight on ordinary levels                          |
 | Bosses                          | 15%          | 50%    | Four bosses with their own attacks, but a long run will repeat them, and none changes as it is damaged except the Mother Tank                                |
 | Art, sound and feel             | 25%          | 40%    | Shake, debris, trails and three tunes. The art is still simple shapes, and the sounds are basic                                                              |
@@ -25,16 +25,11 @@ The overall figure isn't a plain average. Content, presentation and balance coun
 
 ## What's missing, in order
 
-1. **Balance from real play.** The first upgrade check is in tank_roguelike_balance.md. There are now 100 upgrades, three modes and four themed paths, and automated checks can only show that they work, not that they are fair. Ships and the newer enemy movement have had the least testing. This matters more than any new feature.
-2. **Distinct enemy types.** Every normal enemy is the same tank with different upgrades. Four or five kinds that ask for different tactics would freshen every level. For example:
-    - a sniper that stays far away and shows where it is aiming
-    - a slow, heavily armoured tank that can only be hurt from behind
-    - a fast one that rushes in and explodes
-    - a support tank that shields the others
-3. **An ending.** A final boss around Position 12, with endless play afterwards, would give each run a goal.
-4. **Other stops on the map.** Events, free repairs or risky trades would make choosing a route about more than its colour.
-5. **More to unlock.** Mastery now lets players build their own starting tank. Harder difficulty levels would balance that out, and give strong players a reason to replay each mode.
-6. **Presentation.** More detailed art, richer sounds and more music. This is the largest remaining job, and the hardest to do with code alone.
+1. **Balance from real play.** The first upgrade check is in tank_roguelike_balance.md. There are now 100 upgrades, three modes and four themed paths, and automated checks can only show that they work, not that they are fair. Ships and the new enemy types have had the least testing. This matters more than any new feature.
+2. **An ending.** A final boss around Position 12, with endless play afterwards, would give each run a goal.
+3. **Other stops on the map.** Events, free repairs or risky trades would make choosing a route about more than its colour.
+4. **More to unlock.** Mastery now lets players build their own starting tank. Harder difficulty levels would balance that out, and give strong players a reason to replay each mode.
+5. **Presentation.** More detailed art, richer sounds and more music. This is the largest remaining job, and the hardest to do with code alone.
 
 New upgrades and new modes are the two things it needs least at the moment. Each one adds to the balancing in point 1.
 
@@ -58,6 +53,7 @@ The combat rules don't depend on pygame, so the drawing could be moved to the gr
 | 27 December 2026 | 55% | Four level goals, and an option for enemies to share upgrades |
 | 27 December 2026 | 55% | Eight wall layouts, which take level variety from 60% to 70% |
 | 27 December 2026 | 55% | Separate Mastery for each mode, and a simpler start menu |
+| 28 December 2026 | 55–60% | Four special types of enemy, which take enemies from 40% to 60% |
 
 ## Updating this file
 

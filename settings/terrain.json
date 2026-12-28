@@ -1,12 +1,13 @@
 {
   "merged_share": 0.6,
 
+  "ships_sea": {"floor": [86, 152, 206], "decal": [".xx..", "x..xx"], "decal_colour": [142, 194, 232], "decal_chance": 0.2},
+
   "basic": {
     "theme": {
       "floor": [222, 206, 172], "wall": [142, 134, 128], "border": [150, 142, 136], "tint": 0,
       "decal": ["x..", "...", "..x"], "decal_colour": [196, 178, 142], "decal_chance": 0.25
-    },
-    "ships": {"theme": {"floor": [104, 164, 204], "decal": [".xx..", "x..xx"], "decal_colour": [150, 198, 228]}}
+    }
   },
 
   "S": {
@@ -32,8 +33,7 @@
       "name": "Ice",
       "description": "Blocks ships but not bullets. Push into it {1} times to break it",
       "limits": [2, 0.4],
-      "colour": [236, 250, 255], "edge": [150, 206, 232],
-      "theme": {"floor": [84, 178, 206], "decal": [".xx..", "x..xx"], "decal_colour": [146, 214, 232]}
+      "colour": [236, 250, 255], "edge": [150, 206, 232]
     },
     "theme": {
       "floor": [168, 206, 220], "wall": [20, 122, 156], "border": [14, 226, 237], "tint": 0.22,
@@ -64,8 +64,7 @@
       "name": "Land",
       "description": "Ships can't sail through it, but bullets fly over it",
       "limits": [],
-      "colour": [236, 214, 156], "edge": [184, 154, 98], "plants": [86, 158, 74],
-      "theme": {"floor": [76, 166, 146], "decal": [".xx..", "x..xx"], "decal_colour": [130, 204, 182]}
+      "colour": [236, 214, 156], "edge": [184, 154, 98], "plants": [86, 158, 74]
     },
     "theme": {
       "floor": [160, 196, 128], "wall": [44, 104, 62], "border": [28, 230, 91], "tint": 0.2,
@@ -86,8 +85,7 @@
       "name": "Sea mine",
       "description": "Explodes when it's shot or a ship touches it, hitting ships within {1} tiles and setting off other mines",
       "limits": [1.6, 0.12],
-      "colour": [66, 68, 84], "edge": [255, 90, 70],
-      "theme": {"floor": [172, 112, 124], "decal": [".xx..", "x..xx"], "decal_colour": [208, 152, 156]}
+      "colour": [66, 68, 84], "edge": [255, 90, 70]
     },
     "theme": {
       "floor": [206, 142, 124], "wall": [132, 28, 34], "border": [242, 5, 13], "tint": 0.2,
@@ -102,18 +100,17 @@
     "share": 0.03, "share_per_position": 0.001, "most_share": 0.05,
     "patch": [1, 1], "gap": 2, "clear": 1,
     "limits": [3.5, 0.6],
-    "colour": [255, 236, 120], "edge": [120, 24, 132],
+    "colour": [255, 236, 120], "edge": [104, 58, 22],
     "ships": {
       "kind": "whirlpools",
       "name": "Whirlpool",
       "description": "Spins any ship that enters it for {1} seconds, then throws it up to {2} tiles in a random direction",
       "limits": [0.5, 2.5, 420],
-      "colour": [226, 214, 255], "edge": [70, 44, 128],
-      "theme": {"floor": [142, 124, 196], "decal": [".xx..", "x..xx"], "decal_colour": [184, 168, 226]}
+      "colour": [214, 236, 255], "edge": [26, 72, 142]
     },
     "theme": {
-      "floor": [198, 168, 214], "wall": [122, 38, 142], "border": [214, 19, 232], "tint": 0.2,
-      "decal": [".x.", "x.x", ".x."], "decal_colour": [226, 206, 238], "decal_chance": 0.18
+      "floor": [188, 154, 114], "wall": [112, 68, 34], "border": [184, 112, 52], "tint": 0.2,
+      "decal": [".x.", "x.x", ".x."], "decal_colour": [212, 184, 148], "decal_chance": 0.18
     }
   }
 }
