@@ -4,6 +4,7 @@ import math
 import pygame
 
 from . import enemy_types, terrain
+from .colours import BOTH, TOY
 from .core import CFG, FROST_CELL, TILE, cell_of
 from .gfx import (DEEP, EARTH, ELEMENT_COLOURS, FOAM, GEAR, GUN_COLOUR, GUN_SPOTS, PAD_COLOURS, PORTAL_COLOURS, SHELL_COLOUR, WARD, boss_marks,
                   charge_path, cracks,
@@ -12,7 +13,7 @@ from .gfx import (DEEP, EARTH, ELEMENT_COLOURS, FOAM, GEAR, GUN_COLOUR, GUN_SPOT
 from .ground import Ground
 from .toy_types import draw_type
 
-INK = (38, 40, 52)
+INK = TOY["outline"]
 
 
 class SmoothFont:
@@ -189,7 +190,7 @@ class ToyStyle:
             rect(body, 76, 10, 28, 124, 9)
             rect(high, 94, 14, 6, 116, 3)
             for y in (32, 112):                      # markings
-                disc((255, 255, 255), 87, y, 10)
+                disc(TOY["plane_badge"], 87, y, 10)
                 disc(dark, 87, y, 5)
             rect(INK, 122, 38, 7, 68, 3)             # propeller
             rect(look["track_light"], 124, 41, 3, 62, 1)
@@ -228,7 +229,7 @@ class ToyStyle:
             disc(shade(body, -0.2), 72, 72, 25)
             disc(body, 72, 70, 23)
             disc(high, 66, 63, 10)
-            disc((255, 255, 255), 63, 60, 4)
+            disc(TOY["turret_shine"], 63, 60, 4)
         return surf
 
     # ---- the battlefield ----
@@ -261,7 +262,7 @@ class ToyStyle:
         img = self.smooth(("disc", tuple(colour), r, width), (half * 2, half * 2), colour[:3], paint)
         w.blit(img, (round(x) - half, round(y) - half))
 
-    def block(self, w, cell, colour, floor=(120, 120, 120)):
+    def block(self, w, cell, colour, floor=TOY["block_shadow"]):
         t = self.tile
         k = t / 72                        # the sizes below are for a tile 72 pixels wide
 
@@ -379,7 +380,7 @@ class ToyStyle:
         look, t = combat.looks["barrels"], self.tile
         x, y = (c[0] + 0.5) * t, (c[1] + 0.5) * t
         if combat.ships:                 # a sea mine, with its spikes
-            self.disc(w, (0, 0, 0, 60), x + t * 0.04, y + t * 0.07, t * 0.36)
+            self.disc(w, (*BOTH["shadow"], 60), x + t * 0.04, y + t * 0.07, t * 0.36)
             for i in range(8):
                 a = i * math.pi / 4
                 self.disc(w, INK, x + math.cos(a) * t * 0.36, y + math.sin(a) * t * 0.36, t * 0.07)
@@ -387,7 +388,7 @@ class ToyStyle:
                                   (0.11, INK, 0), (0.08, look["edge"], 0)):
                 self.disc(w, colour, x - up * t, y - up * t, t * r)
             return
-        self.disc(w, (0, 0, 0, 60), x + t * 0.05, y + t * 0.1, t * 0.42)
+        self.disc(w, (*BOTH["shadow"], 60), x + t * 0.05, y + t * 0.1, t * 0.42)
         for r, colour in ((0.42, INK), (0.38, look["colour"]), (0.29, shade(look["colour"], -0.25)),
                           (0.25, look["colour"]), (0.16, look["edge"]), (0.07, INK)):
             self.disc(w, colour, x, y, t * r)
@@ -413,7 +414,7 @@ class ToyStyle:
                 x, y = (c[0] + 0.5) * TILE, (c[1] + 0.44) * TILE
                 dot(INK, x, y, 15)
                 dot(PAD_COLOURS[team], x, y, 13)
-                dot((255, 255, 255), x, y, 8, 3)
+                dot(TOY["bounce_pad_ring"], x, y, 8, 3)
         for i, (x, y) in enumerate(combat.portals):
             colour = PORTAL_COLOURS[i % 2]
             dot(INK, x, y, 21)
@@ -425,11 +426,11 @@ class ToyStyle:
                     dot(shade(colour, 0.6), x + math.cos(a) * 9, y + math.sin(a) * 9, 3)
         self.draw_frost(w, combat, d)
         for x, y, _, left in combat.oil:
-            dot((52, 46, 66), x, y, 14 * min(1, left / 0.6))
+            dot(TOY["oil"], x, y, 14 * min(1, left / 0.6))
         for x, y in combat.scraps:
             dot(INK, x, y, 9)
-            dot((180, 188, 204), x, y, 7)
-            dot((235, 240, 250), x - 2, y - 2, 2.5)
+            dot(TOY["scrap"], x, y, 7)
+            dot(TOY["scrap_shine"], x - 2, y - 2, 2.5)
         for gear in combat.gears:
             for mark in gear_marks(gear, combat.time):
                 dot(*mark)
@@ -439,7 +440,7 @@ class ToyStyle:
             for mark in post_marks(self.art, post):
                 dot(*mark)
             for x, y, r, part in smoke(combat, post):
-                dot((*shade((60, 58, 66), part * 0.6), 60 + 20 * round(7 * (1 - part))), x, y, r)
+                dot((*shade(BOTH["smoke"], part * 0.6), 60 + 20 * round(7 * (1 - part))), x, y, r)
         for tank in combat.tanks:
             for x, y in charge_path(combat, tank):
                 dot(SHELL_COLOUR, x, y, 3.5)
@@ -449,25 +450,25 @@ class ToyStyle:
             dot(SHELL_COLOUR, shell.x, shell.y, max(2, round(shell.radius * (1 - shell.part) / 2) * 2), 2)
         for bomb in combat.bombs:
             if bomb.barrel:              # about to go off, after another one did
-                dot((255, 240, 150), bomb.x, bomb.y, 20)
+                dot(TOY["barrel_flash"], bomb.x, bomb.y, 20)
                 continue
             if bomb.arming is not None:  # a mine: flat, with a light that comes on when it is ready
                 lit = bomb.arming <= 0 and int(combat.time * (12 if bomb.timer < math.inf else 2)) % 2
                 dot(INK, bomb.x, bomb.y, 13)
-                dot((255, 205, 60), bomb.x, bomb.y, 11)
+                dot(BOTH["mine"], bomb.x, bomb.y, 11)
                 dot(INK, bomb.x, bomb.y, 6)
-                dot((255, 60, 60) if lit else (130, 50, 50), bomb.x, bomb.y, 4)
+                dot(TOY["mine_light_on"] if lit else TOY["mine_light_off"], bomb.x, bomb.y, 4)
                 continue
             flash = bomb.timer <= CFG["bomb_flash"] and int(bomb.timer * 8) % 2 == 0
             dot(INK, bomb.x, bomb.y, bomb.r + 2)
-            dot((255, 232, 110) if flash else (68, 70, 92), bomb.x, bomb.y, bomb.r)
-            dot((235, 238, 255), bomb.x - bomb.r * 0.35, bomb.y - bomb.r * 0.35, bomb.r * 0.25)
-            dot((255, 170, 50), bomb.x + bomb.r * 0.7, bomb.y - bomb.r * 0.9, 3)
+            dot(TOY["bomb_flash"] if flash else TOY["bomb"], bomb.x, bomb.y, bomb.r)
+            dot(TOY["bomb_shine"], bomb.x - bomb.r * 0.35, bomb.y - bomb.r * 0.35, bomb.r * 0.25)
+            dot(TOY["bomb_fuse"], bomb.x + bomb.r * 0.7, bomb.y - bomb.r * 0.9, 3)
         for x, y in laser:
-            dot((235, 50, 60), x, y, 1.6)
+            dot(BOTH["laser_sight"], x, y, 1.6)
         for points, held in enemy_types.aim_lines(combat):       # closer together once it stops following
             for x, y in points[4::1 if held else 2]:
-                dot((255, 50, 60), x, y, 3 if held else 1.8)
+                dot(TOY["sniper_aim"], x, y, 3 if held else 1.8)
         for x, y in ward_beams(combat):
             dot(WARD, x, y, 2)
         for s in combat.slides:
@@ -483,20 +484,20 @@ class ToyStyle:
                 dot(mound[2], tank.x - 3, tank.y - 4, 8)
                 continue
             if tank.slip_time > 0 or tank.drift_time > 0:        # streaks behind the tracks
-                colour = (190, 240, 255) if tank.slip_time > 0 else (255, 190, 80)
+                colour = BOTH["slipstream"] if tank.slip_time > 0 else BOTH["drift"]
                 for back in (22, 29, 36):
                     for side in (-10, 10):
                         dot(colour, tank.x - math.cos(tank.heading) * back - math.sin(tank.heading) * side,
                             tank.y - math.sin(tank.heading) * back + math.cos(tank.heading) * side, 3.5 - back / 18)
             if not tank.ship:            # theirs follows their shape, below
-                dot((0, 0, 0, 55), tank.x + 3, tank.y + 5, tank.r * 1.05)
+                dot((*BOTH["shadow"], 55), tank.x + 3, tank.y + 5, tank.r * 1.05)
         for tank in drawn_tanks(combat):
             if tank.under > 0:
                 continue
             if tank.hook:
                 gap = math.dist(tank.hook, (tank.x, tank.y))
                 for i in range(int(gap / 5)):
-                    dot((70, 66, 84), tank.x + (tank.hook[0] - tank.x) * i * 5 / gap,
+                    dot(TOY["grapple"], tank.x + (tank.hook[0] - tank.x) * i * 5 / gap,
                         tank.y + (tank.hook[1] - tank.y) * i * 5 / gap, 2)
             up = tank.height             # a jumping tank is drawn larger, above its shadow
             size, y = max(8, round(tank.size * (1 + 0.3 * up) * d)), tank.y - 20 * up
@@ -510,39 +511,39 @@ class ToyStyle:
             for mark in boss_marks(tank) + type_marks(tank):
                 dot(*mark)
             for sx, sy, r, part in smoke(combat, tank):
-                dot((*shade((60, 58, 66), part * 0.6), 60 + 20 * round(7 * (1 - part))), sx, sy, r)
+                dot((*shade(BOTH["smoke"], part * 0.6), 60 + 20 * round(7 * (1 - part))), sx, sy, r)
             for i in range(min(tank.armour, 3)):
-                dot((225, 232, 244), tank.x, y, tank.span * (1.3 + 0.35 * up) + i * 4, 2)
+                dot(TOY["armor"], tank.x, y, tank.span * (1.3 + 0.35 * up) + i * 4, 2)
             if tank.protect > 0 and (tank.ups.get("reactive_armor") or tank.ups.get("rewind")):
-                dot((255, 214, 90, 200), tank.x, y, tank.span + 13, 3)
+                dot((*TOY["protected"], 200), tank.x, y, tank.span + 13, 3)
             if tank.warded:
                 dot(WARD, tank.x, y, tank.span + 14, 3)
             if tank is combat.marked and combat.time > 0:
                 dot(self.ui["gold"], tank.x, y, tank.span + 17, 3)
             for i in range(3 if tank.stun > 0 else 0):   # stars going round
                 a = tank.stun * 6 + i * math.tau / 3
-                dot((255, 232, 110), tank.x + math.cos(a) * 16, y - 16 + math.sin(a) * 5, 3.5)
+                dot(TOY["stun_stars"], tank.x + math.cos(a) * 16, y - 16 + math.sin(a) * 5, 3.5)
         for b in combat.bullets:
             dot(ELEMENT_COLOURS[b.element] if b.element else INK, b.x, b.y, b.r + (3.5 if b.element else 1.5))
             dot(CFG["bullet_colour"], b.x, b.y, b.r)
-            dot((245, 248, 255), b.x - b.r * 0.3, b.y - b.r * 0.3, b.r * 0.35)
+            dot(TOY["bullet_shine"], b.x - b.r * 0.3, b.y - b.r * 0.3, b.r * 0.35)
 
         for tank in drawn_tanks(combat):
             r, y = tank.span + 10, tank.y - 20 * tank.height
             if tank.shield == "front":
-                self.arc(w, (120, 220, 255, 230), tank.x * d, y * d, r * d, tank.aim, 6 * d)
+                self.arc(w, (*TOY["shield"], 230), tank.x * d, y * d, r * d, tank.aim, 6 * d)
             elif tank.shield:
-                dot((120, 220, 255, 70), tank.x, y, r)
-                dot((200, 244, 255, 220), tank.x, y, r, 2.7)
+                dot((*TOY["shield"], 70), tank.x, y, r)
+                dot((*TOY["shield_edge"], 220), tank.x, y, r, 2.7)
         for shell in combat.shells:
             x, y = shell_at(shell)
             dot(INK, x, y, 9)
-            dot((150, 156, 172), x - 2, y - 2, 4)
+            dot(BOTH["mortar_shell"], x - 2, y - 2, 4)
         for start, end, _, _ in combat.zaps:
             pygame.draw.lines(w, ELEMENT_COLOURS["lightning"], False, [(x * d, y * d) for x, y in zigzag(start, end)],
                               max(2, round(3 * d)))
         for x, y, radius, left in combat.waves:
-            dot((190, 240, 255), x, y, radius * (1 - left / 0.6), 4)
+            dot(TOY["shock_wave"], x, y, radius * (1 - left / 0.6), 4)
         for x, y, _, _, size, colour, left, total in effects.debris:
             dot(colour, x, y, max(1, round(size * left / total * 2) / 2))
         for x, y, radius, life in effects.blasts:
@@ -561,7 +562,7 @@ class ToyStyle:
         patch.set_colorkey((0, 0, 0))
         patch.set_alpha(120)
         for x, y, r in spots:
-            pygame.draw.circle(patch, (170, 225, 255), (x - left, y - top), r)
+            pygame.draw.circle(patch, TOY["frozen_ground"], (x - left, y - top), r)
         w.blit(patch, (left, top))
 
     def layer(self, w, x, y, r, around, paint):
@@ -583,6 +584,6 @@ class ToyStyle:
 
     def burst(self, w, x, y, spread, fade):
         def paint(big, mid):
-            pygame.draw.circle(big, (255, 130, 50, fade * 2 // 3), (mid, mid), spread * 2)
-            pygame.draw.circle(big, (255, 230, 110, fade), (mid, mid), spread * 1.2)
-        self.layer(w, x, y, spread, (255, 130, 50), paint)
+            pygame.draw.circle(big, (*TOY["blast_outside"], fade * 2 // 3), (mid, mid), spread * 2)
+            pygame.draw.circle(big, (*TOY["blast_inside"], fade), (mid, mid), spread * 1.2)
+        self.layer(w, x, y, spread, TOY["blast_outside"], paint)

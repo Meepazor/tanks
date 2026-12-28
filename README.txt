@@ -10,9 +10,12 @@ Options:    volumes, music, screen shake, fullscreen and plane controls, from th
 Menu:       New run picks a mode: tanks, planes or ships. You can also load or delete a saved run, look at Past Saves (lost runs), play the
             tutorial, see the controls, or switch between the Retro and Toy looks at the top right
 Saving:     automatic at the start of each shop and whenever a level is won or a life is lost.
-            Quitting at any other time goes back to the last of these. Files are in saves/.
+            Quitting during combat goes back to the last of these. Files are in saves/.
+Closing:    the X at the top right of every screen, which asks first. During combat, pause with ESC to see it. Closing in the
+            shop also keeps anything you bought there.
 Flow:       map -> level preview -> shop -> combat -> rewards -> map
             (the first level and replays skip the shop; losing a life goes back to that level's preview)
+            The shop's Preview button shows the level again, then goes back to the same shop. Hover over your upgrades to see what they do
 Ships:      a third mode, unlocked by beating a boss from each category in one plane run, or with the
             button on the page where you choose a mode.
 Planes:     a second mode, unlocked by beating a boss from each category in one tank run, or with the
@@ -48,7 +51,7 @@ settings/
         enemies_share_upgrades: true gives every normal enemy in a level the same upgrades, false gives each its own.
             It only affects levels revealed after it is changed. Bosses always have their own
     layouts.txt        the wall layouts, drawn in text. The rules for changing them are at the top of the file
-    text.json          the wording of the screens, tutorial and messages. Change the text on the right of each colon, and keep the
+    text.json          the wording of the screens, buttons, tutorial and messages. Change the text on the right of each colon, and keep the
         {words in curly brackets}, which the game fills in. Longer text may not fit its button
     goals.json         the goal for each path (A attack, D defence, S speed, U utility)
         enabled: false turns off just that goal
@@ -56,6 +59,8 @@ settings/
         hits, hits_per_position: how much the base can take     ship_hits: times that for the Ships mode
         extra_hits: added to the hits of the base or command post last, whatever the Position or mode
         guard_tiles: how close the guards stay to the command post
+    colours.json       colours that aren't in another file, as red, green and blue from 0 to 255. A missing one shows as bright pink
+        menus: text, warnings and Shop cards     both: used by both looks     retro, toy: that look only
     tanks.json         colours and shapes. category_colours are the four paths' colours on the map, Shop and Mastery screens
     upgrades.json      every upgrade: cost, category, modes, requirements, enemy_weight, limits
         modes: which modes it is in: "T" for tanks, "P" for planes, "S" for ships, or several, as in "TPS". "" turns it off
@@ -129,5 +134,5 @@ python/
     effects.py   shake, debris and tracks   ground.py    draws the floor and keeps it
     bosses.py    the bosses' special moves  tutorial.py  the tutorial's levels
     audio.py     sounds and music       options.py   the Options screen's settings
-    wording.py   reads text.json
+    wording.py   reads text.json        colours.py   reads colours.json
     __init__.py  where the settings and save folders are

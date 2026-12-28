@@ -6,6 +6,7 @@ import pygame
 
 from . import SETTINGS, enemy_types, terrain
 from .canvas import crisp
+from .colours import BOTH, RETRO
 from .core import CFG, FROST_CELL, TILE
 from .effects import EFFECTS
 from .ground import Ground
@@ -91,7 +92,7 @@ def tank_part(part, look, pixels, angle):
 
 
 _shadows = {}
-GUN_COLOUR = (232, 236, 244)
+GUN_COLOUR = BOTH["gun"]
 
 
 PARTS = {"tank": ("hull", "turret"), "plane": ("plane", "gun"), "ship": ("ship", "cannon")}      # body and gun
@@ -108,7 +109,7 @@ def shadow_of(img):
     if img not in _shadows:
         if len(_shadows) > 2000:
             _shadows.clear()
-        _shadows[img] = pygame.mask.from_surface(img).to_surface(setcolor=(0, 0, 0, 70), unsetcolor=(0, 0, 0, 0))
+        _shadows[img] = pygame.mask.from_surface(img).to_surface(setcolor=(*BOTH["shadow"], 70), unsetcolor=(0, 0, 0, 0))
     return _shadows[img]
 
 
@@ -227,13 +228,13 @@ def pixel_ring(surf, colour, x, y, r, arc=None, gap=2):
         surf.fill(colour, (round(x + math.cos(a) * r), round(y + math.sin(a) * r), 1, 1))
 
 
-ELEMENT_COLOURS = {None: COLOURS["o"], "fire": (255, 110, 30), "frost": (90, 190, 255), "lightning": (255, 225, 60)}
+ELEMENT_COLOURS = {None: COLOURS["o"], "fire": BOTH["fire"], "frost": BOTH["frost"], "lightning": BOTH["lightning"]}
 
 
-PAD_COLOURS = ((90, 240, 150), (255, 120, 110))      # Bounce Pads for the player's side, and for enemies
-PORTAL_COLOURS = ((255, 150, 40), (70, 160, 255))
-EARTH = (120, 84, 56)
-FOAM, DEEP = (226, 242, 252), (36, 82, 132)       # over a ship that has dived
+PAD_COLOURS = (BOTH["your_bounce_pad"], BOTH["enemy_bounce_pad"])      # Bounce Pads for the player's side, and for enemies
+PORTAL_COLOURS = (BOTH["first_portal"], BOTH["second_portal"])
+EARTH = BOTH["earth"]
+FOAM, DEEP = BOTH["foam"], BOTH["deep_water"]       # over a ship that has dived
 
 
 def zigzag(start, end):
@@ -283,23 +284,23 @@ def boss_marks(tank):
                       top + math.sin(angle) * ahead + math.cos(angle) * across, radius))
 
     if tank.kind == "minelayer":         # a mine ready to drop at the back
-        for colour, radius in ((COLOURS["o"], 9), ((255, 205, 60), 7), ((235, 50, 50), 3)):
+        for colour, radius in ((COLOURS["o"], 9), (BOTH["minelayer_mine"], 7), (BOTH["minelayer_light"], 3)):
             mark(colour, tank.heading, -r * 0.9, 0, radius)
     elif tank.kind == "mortar":          # a short, wide barrel
         for ahead in (0.35, 0.65, 0.95):
             mark(COLOURS["o"], tank.aim, r * ahead, 0, 10)
-        mark((150, 156, 172), tank.aim, r * 0.8, 0, 7.5)
+        mark(BOTH["mortar_barrel"], tank.aim, r * 0.8, 0, 7.5)
         mark(COLOURS["o"], tank.aim, r, 0, 4.5)
     elif tank.kind == "ram":             # a steel plate, which flashes before it charges
         hot = tank.charge and int(tank.charge[1] * 12) % 2 == 0
-        for radius, colour in ((6, COLOURS["o"]), (4, (255, 90, 60) if hot else (214, 222, 236))):
+        for radius, colour in ((6, COLOURS["o"]), (4, BOTH["ram_plate_charging"] if hot else BOTH["ram_plate"])):
             for across in range(-2, 3):
                 mark(colour, tank.heading, r * 1.15, across * r * 0.42, radius)
     elif tank.kind == "mother_tank":     # one light for each tank inside
         for i in range(min(tank.armour, 3) + 1):
             across = (i - min(tank.armour, 3) / 2) * 11
             mark(COLOURS["o"], tank.heading, -r * 0.62, across, 6)
-            mark((255, 130, 210), tank.heading, -r * 0.62, across, 4)
+            mark(BOTH["mother_tank_light"], tank.heading, -r * 0.62, across, 4)
     return marks
 
 
@@ -328,7 +329,7 @@ def type_marks(tank):
         flicker = 1 + int((tank.x + tank.y) / 7) % 2
         dx, dy = math.cos(tank.heading), math.sin(tank.heading)
         return [(colour, tank.x - dx * (tank.span + back), tank.y - dy * (tank.span + back), radius)
-                for colour, back, radius in (((255, 120, 40), 2 + 2 * flicker, 4), ((255, 225, 110), 1, 3))]
+                for colour, back, radius in ((BOTH["exhaust_outside"], 2 + 2 * flicker, 4), (BOTH["exhaust_inside"], 1, 3))]
     return []
 
 
@@ -342,7 +343,7 @@ def ward_beams(combat):
     return points
 
 
-PALE = (244, 244, 244)
+PALE = BOTH["base_pale"]
 
 
 def post_marks(art, post):
@@ -358,11 +359,11 @@ def post_marks(art, post):
         marks.append((COLOURS["o"], post.x + across, post.y - 30, 3.8))
     for i in range(most):
         across = (i - (most - 1) / 2) * 5.6
-        marks.append(((110, 240, 120) if i < left else (110, 70, 80), post.x + across, post.y - 30, 2.4))
+        marks.append((BOTH["base_hit_left"] if i < left else BOTH["base_hit_lost"], post.x + across, post.y - 30, 2.4))
     return marks
 
 
-GEAR = (255, 205, 70)
+GEAR = BOTH["gear"]
 
 
 def gear_marks(gear, time):
@@ -385,7 +386,7 @@ def charge_path(combat, tank):
     return points
 
 
-SHELL_COLOUR = (255, 70, 60)
+SHELL_COLOUR = BOTH["shell_warning"]
 
 
 def shell_at(shell):
@@ -475,7 +476,7 @@ class PixelStyle:
         x, y = round(tank.x / self.U), round(tank.y / self.U)
         pixels = max(8, round(tank.size / self.U))
         if tank.flight:                  # shadow on the ground, tank larger and above it
-            pygame.draw.circle(surf, (120, 100, 84), (x, y), pixels // 2 - 1)
+            pygame.draw.circle(surf, RETRO["jump_shadow"], (x, y), pixels // 2 - 1)
             y -= round(tank.height * 10)
             pixels += round(tank.height * 5)
         body, gun = parts_of(tank.craft, tank.type)
@@ -491,19 +492,19 @@ class PixelStyle:
             surf.blit(faded(img, tank), (x - img.get_width() // 2, y - img.get_height() // 2))
         pixels = round(pixels * tank.span / tank.r)      # so that rings go right round a ship
         for i in range(min(tank.armour, 3)):
-            pixel_ring(surf, (190, 200, 220), x, y, pixels * 0.72 + i * 2, gap=3)
+            pixel_ring(surf, RETRO["armor"], x, y, pixels * 0.72 + i * 2, gap=3)
         if tank.shield:
             r = pixels * 0.5 + 3
             arc = tank.aim if tank.shield == "front" else None
-            pixel_ring(surf, (100, 220, 255), x, y, r, arc, gap=1)
-            pixel_ring(surf, (244, 244, 244), x, y, r + 1, arc, gap=4)
+            pixel_ring(surf, RETRO["shield"], x, y, r, arc, gap=1)
+            pixel_ring(surf, RETRO["shield_sparkle"], x, y, r + 1, arc, gap=4)
         if tank.protect > 0 and (tank.ups.get("reactive_armor") or tank.ups.get("rewind")):
-            pixel_ring(surf, (255, 220, 80), x, y, pixels * 0.5 + 5, gap=2)
+            pixel_ring(surf, RETRO["protected"], x, y, pixels * 0.5 + 5, gap=2)
         if tank.warded:
             pixel_ring(surf, WARD, x, y, pixels * 0.5 + 5, gap=2)
         for i in range(3 if tank.stun > 0 else 0):       # stars going round
             a = tank.stun * 6 + i * math.tau / 3
-            surf.fill((255, 240, 120), (round(x + math.cos(a) * 6) - 1, round(y - 6 + math.sin(a) * 2) - 1, 2, 2))
+            surf.fill(RETRO["stun_stars"], (round(x + math.cos(a) * 6) - 1, round(y - 6 + math.sin(a) * 2) - 1, 2, 2))
 
     def draw_barrel(self, w, x, y, combat):
         look = combat.looks["barrels"]
@@ -592,7 +593,7 @@ class PixelStyle:
         for shown, px, py, r in post_marks(self.art, post):
             block_at(shown, px, py, 2 * round(r / self.U) if r >= 4 else max(1, round(r * 2 / self.U)))
         for px, py, r, part in smoke(combat, post):
-            block_at(mix((60, 58, 66), (190, 190, 198), part), px, py, max(1, round(r / self.U)))
+            block_at(mix(BOTH["smoke"], RETRO["faded_smoke"], part), px, py, max(1, round(r / self.U)))
 
     def paint_track(self, surf, combat, mark):
         colour = track_colour(combat, mark)
@@ -630,13 +631,13 @@ class PixelStyle:
 
         if combat.frost:
             chilled = pygame.Surface((round(FROST_CELL / U),) * 2)
-            chilled.fill((150, 215, 255))
+            chilled.fill(RETRO["frozen_ground"])
             for (x, y, _), cold in combat.frost.items():
                 chilled.set_alpha(110 if cold[0] > 0.3 else 55)
                 if combat.grid.is_open((x // 2, y // 2)):
                     w.blit(chilled, (round(x * FROST_CELL / U), round(y * FROST_CELL / U)))
         for x, y, _, left in combat.oil:
-            pygame.draw.circle(w, (62, 52, 60), (round(x / U), round(y / U)), 5 if left > 0.6 else 3)
+            pygame.draw.circle(w, RETRO["oil"], (round(x / U), round(y / U)), 5 if left > 0.6 else 3)
         for x, y in combat.scraps:
             place(tile("scrap"), x, y)
         for x, y in combat.gears:
@@ -651,23 +652,23 @@ class PixelStyle:
             pixel_ring(w, SHELL_COLOUR, shell.x / U, shell.y / U, shell.radius / U * (1 - shell.part), gap=2)
         for bomb in combat.bombs:
             if bomb.barrel:              # about to go off, after another one did
-                block_at((255, 240, 120), bomb.x, bomb.y, 14)
+                block_at(RETRO["barrel_flash"], bomb.x, bomb.y, 14)
                 continue
             if bomb.arming is not None:  # a mine: flat, with a light that comes on when it is ready
                 lit = bomb.arming <= 0 and int(combat.time * (12 if bomb.timer < math.inf else 2)) % 2
                 block_at(COLOURS["o"], bomb.x, bomb.y, 8)
-                block_at((255, 205, 60), bomb.x, bomb.y, 6)
-                block_at((255, 50, 50) if lit else (120, 40, 40), bomb.x, bomb.y, 2)
+                block_at(BOTH["mine"], bomb.x, bomb.y, 6)
+                block_at(RETRO["mine_light_on"] if lit else RETRO["mine_light_off"], bomb.x, bomb.y, 2)
                 continue
             size = max(7, round(bomb.r * 2 / U) + 3)
             place(pygame.transform.scale(tile("bomb"), (size, size)), bomb.x, bomb.y)
             if bomb.timer <= CFG["bomb_flash"] and int(bomb.timer * 8) % 2 == 0:
-                block_at((255, 240, 120), bomb.x, bomb.y, size - 2)
+                block_at(RETRO["bomb_flash"], bomb.x, bomb.y, size - 2)
         for x, y in laser:
-            block_at((235, 50, 60), x, y, 1)
+            block_at(BOTH["laser_sight"], x, y, 1)
         for points, held in enemy_types.aim_lines(combat):       # closer together once it stops following
             for x, y in points[4::1 if held else 2]:
-                block_at((255, 60, 60), x, y, 2 if held else 1)
+                block_at(RETRO["sniper_aim"], x, y, 2 if held else 1)
         for x, y in ward_beams(combat):
             block_at(WARD, x, y, 1)
         for s in combat.slides:
@@ -680,16 +681,16 @@ class PixelStyle:
             if tank.hook:
                 gap = math.dist(tank.hook, (tank.x, tank.y))
                 for i in range(int(gap / 6)):
-                    block_at((90, 80, 90), tank.x + (tank.hook[0] - tank.x) * i * 6 / gap,
+                    block_at(RETRO["grapple"], tank.x + (tank.hook[0] - tank.x) * i * 6 / gap,
                              tank.y + (tank.hook[1] - tank.y) * i * 6 / gap, 1)
             if tank.under > 0:           # only a mound of earth shows
                 mound = ((6, FOAM), (5, DEEP), (2, FOAM)) if tank.ship else \
-                    ((6, COLOURS["o"]), (5, EARTH), (2, (166, 122, 84)))
+                    ((6, COLOURS["o"]), (5, EARTH), (2, RETRO["tunnel_top"]))
                 for r, colour in mound:
                     pygame.draw.circle(w, colour, (round(tank.x / U), round(tank.y / U)), r)
                 continue
             if tank.slip_time > 0 or tank.drift_time > 0:        # streaks behind the tracks
-                colour = (190, 240, 255) if tank.slip_time > 0 else (255, 190, 80)
+                colour = BOTH["slipstream"] if tank.slip_time > 0 else BOTH["drift"]
                 for back in (20, 26, 32):
                     for side in (-9, 9):
                         block_at(colour, tank.x - math.cos(tank.heading) * back - math.sin(tank.heading) * side,
@@ -698,27 +699,27 @@ class PixelStyle:
             for colour, x, y, r in boss_marks(tank) + type_marks(tank):
                 block_at(colour, x, y, max(1, round(r * 2 / U)))
             for x, y, r, part in smoke(combat, tank):
-                block_at(mix((60, 58, 66), (190, 190, 198), part), x, y, max(1, round(r / U)))
+                block_at(mix(BOTH["smoke"], RETRO["faded_smoke"], part), x, y, max(1, round(r / U)))
             if tank is combat.marked and combat.time > 0:
                 pixel_ring(w, self.ui["gold"], tank.x / U, tank.y / U, tank.span / U + 6, gap=1)
         for b in combat.bullets:
             size = max(2, round(b.r * 2 / U))
             block_at(ELEMENT_COLOURS[b.element], b.x, b.y, size + (4 if b.element else 2))
             block_at(CFG["bullet_colour"], b.x, b.y, size)
-            block_at((244, 244, 244), b.x - 2, b.y - 2, 1)
+            block_at(RETRO["bullet_shine"], b.x - 2, b.y - 2, 1)
         for shell in combat.shells:
             x, y = shell_at(shell)
             block_at(COLOURS["o"], x, y, 5)
-            block_at((150, 156, 172), x - 2, y - 2, 2)
+            block_at(BOTH["mortar_shell"], x - 2, y - 2, 2)
         for start, end, _, _ in combat.zaps:
             pygame.draw.lines(w, ELEMENT_COLOURS["lightning"], False, [(x / U, y / U) for x, y in zigzag(start, end)])
         for x, y, radius, left in combat.waves:
-            pixel_ring(w, (150, 230, 255), x / U, y / U, radius / U * (1 - left / 0.6), gap=1)
+            pixel_ring(w, RETRO["shock_wave"], x / U, y / U, radius / U * (1 - left / 0.6), gap=1)
         for x, y, _, _, size, colour, left, total in effects.debris:
             block_at(colour, x, y, max(1, round(size * left / total * 2 / U)))
         for x, y, radius, life in effects.blasts:
             spread = radius * (1 - life / 0.6)
             for i in range(14):
                 a = i * math.tau / 14
-                for scale, colour, size in ((1, (255, 110, 40), 3), (0.6, (255, 220, 80), 2)):
+                for scale, colour, size in ((1, RETRO["blast_outside"], 3), (0.6, RETRO["blast_inside"], 2)):
                     block_at(colour, x + math.cos(a) * spread * scale, y + math.sin(a) * spread * scale, size)

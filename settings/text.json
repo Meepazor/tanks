@@ -10,20 +10,40 @@
     "levels_beaten": "Levels beaten: {levels}",
     "total_gold": "Total gold earned: {gold}G",
     "more_pages": "More {page}/{pages}",
-    "could_not_save": "Could not save"
+    "could_not_save": "Could not save",
+    "gold_amount": "{gold}G",
+    "none": "none",
+    "paths": {"S": "Speed", "A": "Attack", "D": "Defence", "U": "Utility"},
+    "basic": "Basic",
+    "modes": {"T": "Tanks", "P": "Planes", "S": "Ships"},
+    "crafts": {"T": "tank", "P": "plane", "S": "ship"},
+    "upgrades": "Upgrades",
+    "achievements": "Achievements",
+    "back": "Back",
+    "menu": "Menu",
+    "tutorial": "Tutorial",
+    "controls": "Controls",
+    "options": "Options",
+    "mastery": "Mastery",
+    "delete": "Delete",
+    "newer": "Newer",
+    "older": "Older"
   },
   "menu": {
     "saved_runs": "Active Runs",
     "no_saves": "No active runs...",
     "save_line": "Lives {lives}   Gold {gold}   Levels beaten {levels}",
-    "unreadable": "This save cannot be read"
+    "unreadable": "This save cannot be read",
+    "load": "Load",
+    "looks": {"retro": "Retro", "toy": "Toy"}
   },
   "choose": {
     "title": "Choose your mode",
     "about_tanks": "The place to start. Drive in any direction, and aim anywhere",
     "mastery_upgrades": "Mastery upgrades: {count}",
     "click_or_press": "Click or press {key}",
-    "unlock_now": "Unlock Now"
+    "unlock_now": "Unlock Now",
+    "locked": "Locked"
   },
   "unlock": {
     "how": "Beat a boss from every path in one {craft} run",
@@ -38,6 +58,7 @@
     "empty": "Runs you lose are kept here",
     "highest": "Highest Position: {position}",
     "unreadable": "Cannot be read",
+    "no_upgrades": "None",
     "facts": {
       "levels": "Levels Beaten",
       "gold": "Total Gold Earned",
@@ -48,13 +69,28 @@
   },
   "delete": {
     "question": "Delete save?",
-    "warning": "This cannot be undone"
+    "warning": "This cannot be undone",
+    "keep": "Keep"
+  },
+  "close": {
+    "button": "X",
+    "question": "Close the game?",
+    "close": "Close",
+    "cancel": "Cancel",
+    "run": "Your run is saved",
+    "shop": "Your Shop is saved, with anything you bought",
+    "over": "This run is in Past Saves",
+    "failed": "Could not save. Close anyway?"
   },
   "options": {
     "music_volume": "Music volume",
     "sound_volume": "Sound volume",
     "screen_shake": "Screen shake",
-    "plane_controls": "Plane controls"
+    "plane_controls": "Plane controls",
+    "music": "Music",
+    "fullscreen": "Fullscreen",
+    "on": "On",
+    "off": "Off"
   },
   "controls": {
     "combat_title": "In combat",
@@ -105,7 +141,10 @@
     "buy": "Buy for {cost}",
     "refund": "Refund {points}",
     "needs_upgrade": "Needs an upgrade first",
-    "not_enough": "Not enough Mastery"
+    "not_enough": "Not enough Mastery",
+    "all": "All",
+    "max": "Max",
+    "nothing_to_refund": "Refund"
   },
   "tutorial": {
     "steps": [
@@ -144,6 +183,7 @@
     "gold": "Gold {gold}"
   },
   "map": {
+    "title": "Map",
     "keys": "Click a level   Drag: move   Wheel: zoom   ESC: menu",
     "test_keys": "Test: B beat, G gold",
     "position": "Position {position}",
@@ -158,6 +198,8 @@
     "more": "+ more in the preview"
   },
   "preview": {
+    "title": "Preview",
+    "to_map": "Map",
     "goal": "Goal: {goal}",
     "boss_upgrades": "{name} boss - {upgrades}",
     "all_upgrades": "All {count}: {upgrades}",
@@ -176,6 +218,9 @@
     "earned_here": "{name} - earned here"
   },
   "shop": {
+    "title": "Shop",
+    "to_preview": "Preview",
+    "bought": "Bought",
     "unlocked": "Unlocked: {names}",
     "need_gold": "{cost}G - need gold",
     "locked": "{cost}G - locked",
@@ -187,7 +232,9 @@
     "repair_short": "{name} {cost}G x{lost}",
     "repair_short_names": {"armor": "Armor", "friendly": "Ally", "hull": "Hull"},
     "reroll": "Re-roll {cost}G",
-    "rmb_choices": {"bomb": "Bomb", "wall": "Wall", "big": "Big bullet", "decoy": "Decoy", "portal": "Portals"}
+    "rmb_choices": {"bomb": "Bomb", "wall": "Wall", "big": "Big bullet", "decoy": "Decoy", "portal": "Portals"},
+    "choices": {"rmb": "RMB", "shift": "Shift", "element": "Bullet"},
+    "elements": {"fire": "Fire", "frost": "Frost", "lightning": "Lightning"}
   },
   "combat": {
     "boss_hits": "{name}: {hits} hits",
@@ -222,6 +269,8 @@
     "collect": "Gears: {count} of {total}"
   },
   "paused": {
+    "title": "Paused",
+    "resume": "Resume",
     "leaving_tutorial": "Leaving ends the tutorial",
     "leaving_run": "Leaving goes back to your last save",
     "keys": "ESC: resume    Q: menu"
@@ -235,7 +284,8 @@
   },
   "won": {
     "title": "Level cleared",
-    "rewards": {"level": "Level cleared", "tanks": "Enemy tanks", "bosses": "Boss bonus"},
+    "rewards": {"level": "Level cleared", "tanks": "Enemy tanks", "bosses": "Boss bonus", "upgrades": "Upgrades", "achievements": "Achievements"},
+    "reward": "{name}: {gold}",
     "no_rewards": "No new rewards",
     "mastery": "Mastery: {points}",
     "gold": "Gold: {gold}G",
@@ -249,6 +299,7 @@
   "problems": {
     "upgrade_limits": "{file}: {name} needs {needed} limits, numbered from 1",
     "upgrade_modes": "{file}: the modes of {name} can only be T (tanks), P (planes) and S (ships)",
+    "colour": "{file}: {name} needs three whole numbers from 0 to 255",
     "enemy_type": "{file}: {name} is not a type of enemy. They are {known}",
     "layout_rows": "needs {needed} rows, but has {rows}",
     "layout_width": "row {row} needs {needed} characters, but has {width}",

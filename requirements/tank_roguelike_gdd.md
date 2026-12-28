@@ -32,6 +32,8 @@ The map is an endless radial tree of randomly generated levels, with each of the
 - Around 2 in 3 levels lead to two more levels and the rest lead to one, with around 1 in 10 levels being a merge of two neighbouring branches. There are at most _6P_ levels at Position _P_, so forks become rarer once this limit is reached (from around Position 5). All three values are defined in settings.json
 - A merged level has the categories of both branches. Each path out of it carries on with one of its categories
 - The Shop phase is skipped when replaying a level that has been beaten
+- The player can go back to the preview from the Shop to check the enemies again. From there they can only return to the same Shop, not to the Map
+- Hovering over an owned upgrade in the Shop shows a tooltip explaining it
 - Some levels are "boss" levels with at least one tank that is particularly powerful
 - The player starts each run with 3 gold, which does not count towards _T_ or total gold earned
 - The starting level is always a basic level with tanks with no upgrades and the Shop phase before going into it is skipped
@@ -326,7 +328,9 @@ Bullets make little explosions sounds when they fire or hit something Clicking i
 
 ### 8. Game Save
 
-Progress is autosaved at the start of each Shop, when they win a level (including replays) or when they lose a life. If the player exits at any other time, including during Combat, the run goes back to the last autosave and no life is lost. The data is saved in an XML and can be picked up later if the player exits the game. The autosave is named using the time and date the round was started and when opening the game the player can load a save, delete a save, or start a new one.
+Progress is autosaved at the start of each Shop, when they win a level (including replays) or when they lose a life. If the player exits during Combat, the run goes back to the last autosave and no life is lost. The data is saved in an XML and can be picked up later if the player exits the game. The autosave is named using the time and date the round was started and when opening the game the player can load a save, delete a save, or start a new one.
+
+Every screen has an X at the top right that closes the game, after asking. In Combat it is on the pause screen. Closing from the Map, preview or Shop saves first, so anything bought in the Shop is kept. If that save fails, the player is told and can close anyway.
 
 If a player loses, they are kicked out, the save is put into a _Past Saves_ menu and cannot be loaded in future. This is done before the _You Lose_ menu is displayed, so exiting that menu loses the round immediately
 

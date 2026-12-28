@@ -13,12 +13,13 @@ import pygame
 from python import SETTINGS, bosses, enemy_types, gfx, goals, saves, terrain
 from python.audio import Audio
 from python.canvas import Canvas
+from python.colours import MENUS
 from python.core import CFG, TILE, Combat, centre
 from python.effects import Effects
 from python.levelmap import LevelMap
 from python.mastery import CHOICES, AllMastery
 from python.options import Options
-from python.modes import ABOUT, CRAFT, CRAFT_NAMES, MODE_NAMES, PLANES, SHIPS, UNLOCKS, Unlocks, reword
+from python.modes import ABOUT, CRAFT, CRAFT_NAMES, MODE_NAMES, PICTURES, PLANES, SHIPS, UNLOCKS, Unlocks, reword
 from python.toy import ToyStyle
 from python.tutorial import STAGES, Stage
 from python.upgrades import (ACHIEVEMENTS, BY_ID, BY_NAME, CATEGORY_NAMES, MODES, REPAIRS, UPGRADES, Run, available, cats,
@@ -28,7 +29,7 @@ from python.wording import entry, phrase, rows
 ART = json.loads((SETTINGS / "tanks.json").read_text())
 STEP = 1 / 120
 W, H = 960, 720                        # the layout every screen uses; see canvas.py
-WHITE, BLACK = (246, 246, 246), (24, 20, 37)
+WHITE, BLACK = MENUS["text"], MENUS["dark_text"]
 ACHIEVEMENT_NAMES = {a["internal_name"]: a["name"] for a in ACHIEVEMENTS}
 ACHIEVEMENT_TEXT = {a["internal_name"]: a["description"] for a in ACHIEVEMENTS}
 RING_GAP, NODE_SIZE = 120, 24          # map distances before zooming
@@ -43,8 +44,12 @@ def mix(a, b, amount):
     return tuple(round(x + (y - x) * amount) for x, y in zip(a, b))
 
 
+def gold_amount(gold):
+    return phrase("general.gold_amount", gold=f"{gold:g}")
+
+
 def theme_name(categories):
-    return " / ".join(CATEGORY_NAMES[c] for c in categories) or "Basic"
+    return " / ".join(CATEGORY_NAMES[c] for c in categories) or phrase("general.basic")
 
 
 def alike(enemies, details):
@@ -87,6 +92,9 @@ class Game:
         self.buttons, self.hovers = [], []
         self.save_failed = False
         self.owned_page = 0               # page of owned upgrades shown in the shop
+        self.from_shop = False            # is the preview being looked at from the shop?
+        self.running = True
+        self.closing = None               # what to say while asking about closing the game
         self.fit_window()
         self.open_menu()
 
@@ -283,11 +291,38 @@ class Game:
         self.run_state, self.map, self.lost = save.run, save.map, save.lost
         self.mastery_mode = self.run_state.mode
         self.map_zoom = 1.0
+        self.from_shop = False
         self.select(save.node)
         if save.in_shop:
             self.state = "shop"
         else:
             self.open_map()
+
+    # ---- closing the game ----
+    def ask_close(self):
+        """Ask first, and say what will be kept."""
+        fighting = self.state == "paused" or self.state in MENU_STATES and self.back == "paused"
+        kept = "paused.leaving_tutorial" if fighting and self.tutorial else "paused.leaving_run" if fighting else \
+            "close.over" if self.state == "over" else "close.shop" if self.state == "shop" or self.from_shop else "close.run"
+        self.closing = "" if self.state in MENU_STATES and not fighting else phrase(kept)
+        self.drag = None
+
+    def close(self):
+        """Close the game, keeping what was bought in the shop. A fight still goes back to the last save."""
+        if self.state in ("map", "preview", "shop") and self.closing != phrase("close.failed"):
+            self.autosave(self.state == "shop" or self.from_shop)
+            if self.save_failed:
+                self.closing = phrase("close.failed")
+                return
+        self.running = False
+
+    def draw_close(self):
+        """The X on every screen except a fight, which has to be paused first."""
+        if self.closing is not None:
+            self.ask(phrase("close.question"), [self.closing, ""], (phrase("close.close"), self.close),
+                     (phrase("close.cancel"), lambda: setattr(self, "closing", None)))
+        elif self.state != "play" and not self.confirm:
+            self.button((*self.corner, 28, 28), phrase("close.button"), self.ask_close, font=self.small)
 
     # ---- run flow ----
     def unlock_from_run(self):
@@ -323,6 +358,7 @@ class Game:
         self.open_map()
 
     def open_map(self):
+        self.from_shop = False
         if self.lost:                     # there is nothing to choose, so show the level to retry
             self.select(self.lost)
             return
@@ -355,14 +391,22 @@ class Game:
         self.run_state.scouted += 1
         self.map.new_walls(self.node)
         self.select(self.node)
-        self.autosave()                   # so that loading does not give the use back
+        self.autosave(self.from_shop)     # so that loading does not give the use back
+
+    def check_preview(self):
+        """Another look at the level from the shop. The only way on is back to the same offers."""
+        self.from_shop = True
+        self.prepare()                    # with anything bought since
+        self.state = "preview"
 
     def preview_back(self):
-        """To the map, or to the menu when the level must be retried."""
-        (self.open_menu if self.lost else self.open_map)()
+        """To the shop it was opened from, to the map, or to the menu when the level must be retried."""
+        (self.leave_preview if self.from_shop else self.open_menu if self.lost else self.open_map)()
 
     def leave_preview(self):
-        if self.skips_shop():
+        if self.from_shop:
+            self.from_shop, self.state = False, "shop"
+        elif self.skips_shop():
             self.start()
         else:
             self.run_state.open_shop()
@@ -447,6 +491,8 @@ class Game:
                 self.leave_screen()
             elif self.state in ("past", "choose", "learned", "mastery"):
                 self.open_menu()
+            elif self.state == "menu":
+                self.ask_close()
         elif self.state == "choose":
             for mode, choice in zip(MODES, (pygame.K_1, pygame.K_2, pygame.K_3)):
                 if key == choice and self.unlocks.has(mode):
@@ -454,6 +500,11 @@ class Game:
                     self.new_run(mode)
 
     def key(self, key):
+        if self.closing is not None:
+            if key == pygame.K_ESCAPE:
+                self.audio.play("click")
+                self.closing = None
+            return
         if self.state in MENU_STATES:
             self.menu_key(key)
             return
@@ -481,6 +532,9 @@ class Game:
         elif self.state == "map" and key == pygame.K_ESCAPE:
             self.audio.play("click")
             self.open_menu()
+        elif self.state == "shop" and key == pygame.K_ESCAPE:
+            self.audio.play("click")
+            self.ask_close()
         elif CFG["debug_keys"]:
             self.debug_key(key)
 
@@ -525,7 +579,7 @@ class Game:
                     action()
                     break
             else:
-                if self.state == "map":
+                if self.state == "map" and self.closing is None:
                     self.drag = [(x, y), 0]
 
     # ---- moving around the map ----
@@ -572,7 +626,7 @@ class Game:
                 self.select(node)
 
     def zoom_map(self, steps, pos):
-        if self.state != "map":
+        if self.state != "map" or self.closing is not None:
             return
         x, y = self.canvas_point(pos)
         cx, cy = self.on_canvas(self.map_centre)
@@ -657,14 +711,15 @@ class Game:
         run = self.run_state
         place = phrase("header.position_and_paths", position=self.level.position, paths=theme_name(self.level.categories))
         last = phrase("header.enemies", count=sum(e.alive for e in self.combat.enemies))
-        if self.combat.goal and self.state not in ("preview", "shop"):       # leave room for how the goal is going
+        # leave room for how the goal is going, or for the shop's warning
+        if self.save_failed if self.state == "shop" else self.combat.goal and self.state != "preview":
             place = phrase("header.position", position=self.level.position)
         if self.state == "map":
             place, last = "", phrase("header.levels_beaten", levels=run.levels_completed)
         for message, colour in ((title, WHITE), (place, self.ui["muted"]),
-                                (phrase("header.lives", lives=run.lives), (255, 130, 140)),
+                                (phrase("header.lives", lives=run.lives), MENUS["lives"]),
                                 (phrase("header.gold", gold=f"{run.gold:g}"), self.ui["gold"]),
-                                (last, (255, 182, 108))):
+                                (last, MENUS["enemies_left"])):
             if message:
                 self.text(message, (x, 9), colour=colour, shadow=True)
                 x += self.font.size(message)[0] + 30
@@ -679,7 +734,7 @@ class Game:
         if boss:
             message = self.say(phrase("combat.boss_hits" if boss.hits_left > 1 else "combat.boss_one_hit",
                                       name=bosses.BY_NAME[boss.kind]["name"], hits=boss.hits_left))
-            self.text(message, (W - 12 - self.small.size(message)[0], 11), self.small, (255, 130, 210), shadow=True)
+            self.text(message, (W - 12 - self.small.size(message)[0], 11), self.small, MENUS["boss_name"], shadow=True)
         if self.combat.goal:
             message = goals.status(self.combat)
             self.text(message, (W - 12 - self.font.size(message)[0], 9), colour=self.ui["gold"], shadow=True)
@@ -753,7 +808,7 @@ class Game:
         self.canvas.clip()
 
         left, right = self.canvas.left + 12, self.canvas.left + self.canvas.width - 12
-        self.header("Map", left)
+        self.header(phrase("map.title"), left)
         self.text(phrase("map.keys"), (left, H - 23), self.small, shadow=True)
         if CFG["debug_keys"]:
             keys = phrase("map.test_keys")
@@ -814,7 +869,7 @@ class Game:
             self.text(message, (x + 14, y + 13 + i * 19), self.small, colour)
 
     def draw_preview(self):
-        self.header("Preview")
+        self.header(phrase("preview.title"))
         top = 40
         if self.level.goal:
             top, line = 64, phrase("preview.goal", goal=goals.words(self.level, "line", self.mode))
@@ -857,14 +912,15 @@ class Game:
         if run.count("achievements"):
             here = run.earned_achievements.get(self.level.key, set())
             to_earn = set(run.unlocked_achievements) - here
-            self.hovers.append(((12, 652, 460 if scouting else 610, 40), "Achievements", {}, self.about_achievements(here)))
+            self.hovers.append(((12, 652, 460 if scouting else 610, 40), phrase("general.achievements"), {}, self.about_achievements(here)))
             for y, label, names in ((656, "earned", here), (674, "to_earn", to_earn)):
-                message = phrase(f"preview.{label}", names=", ".join(sorted(ACHIEVEMENT_NAMES[n] for n in names)) or "none")
+                message = phrase(f"preview.{label}", names=", ".join(sorted(ACHIEVEMENT_NAMES[n] for n in names)) or phrase("general.none"))
                 room, more = 460 if scouting else 610, " " + phrase("preview.more")
                 if len(self.wrap(message, self.small, room)) > 1:
                     message = self.wrap(message, self.small, room - self.small.size(more)[0])[0].rstrip(",") + more
                 self.text(message, (12, y), self.small, self.ui["muted"])
-        self.button((W - 314, H - 44, 130, 36), "Menu" if self.lost else "Map", self.preview_back)
+        if not self.from_shop:
+            self.button((W - 314, H - 44, 130, 36), phrase("general.menu" if self.lost else "preview.to_map"), self.preview_back)
         self.button((W - 170, H - 44, 156, 36), phrase("general.to_combat" if self.skips_shop() else "preview.to_shop"), self.leave_preview)
         if CFG["debug_keys"]:
             self.text(phrase("preview.test_keys"), (12, H - 22), self.small, self.ui["muted"])
@@ -920,6 +976,8 @@ class Game:
                 for n in self.run_state.unlocked_achievements]
 
     def draw_tooltip(self):
+        if self.closing is not None:
+            return
         scale, ox, oy = self.view
         mx, my = pygame.mouse.get_pos()
         mx, my = (mx - ox) / scale, (my - oy) / scale
@@ -933,7 +991,7 @@ class Game:
             entries = [[(heading, self.ui["gold"])] + [(line, WHITE) for line in self.wrap(message, self.small, 420)]
                        for heading, message in about]
         elif about:
-            entries.append([(line, (255, 170, 225)) for line in self.wrap(about, self.small, 420)])
+            entries.append([(line, MENUS["about"]) for line in self.wrap(about, self.small, 420)])
         for key, count in upgrades.items():
             u = self.upgrade(key)
             heading = u["name"] + (f" x{count}" if count > 1 else "")
@@ -976,9 +1034,9 @@ class Game:
             self.panel(rect)
             return
         u = self.upgrade(offer.name)
-        colours = [ART["category_colours"][c] for c in cats(u)] or [(150, 150, 150)]
+        colours = [ART["category_colours"][c] for c in cats(u)] or [MENUS["basic_corners"]]
         affordable = run.can_buy(i)
-        self.panel(rect, (170, 166, 180) if offer.sold else self.ui["card"],
+        self.panel(rect, MENUS["sold_card"] if offer.sold else self.ui["card"],
                    self.ui["gold"] if affordable else self.ui["border"])
         # coloured corners; with two categories, one on the left and one on the right
         self.style.corners(self.canvas, rect, colours[0], colours[-1])
@@ -986,15 +1044,15 @@ class Game:
         n = run.count(offer.name) + (0 if offer.sold else 1)
         title = self.label(offer.name, n) if repeatable(u) and offer.name not in ("hold", "extra_life") else u["name"]
         self.text(title, (middle, y + 19), self.title, BLACK, centred=True)
-        label = " / ".join(CATEGORY_NAMES[c] for c in cats(u)) or "Basic"
-        self.text(label, (middle, y + 39), self.small, (112, 104, 130), centred=True)
+        label = " / ".join(CATEGORY_NAMES[c] for c in cats(u)) or phrase("general.basic")
+        self.text(label, (middle, y + 39), self.small, MENUS["card_path"], centred=True)
         about = describe(u)
         if offer.sold and offer.name in ("achievements", "more_achievements") and run.unlocked_achievements:
             about = phrase("shop.unlocked", names=", ".join(ACHIEVEMENT_NAMES[n] for n in run.unlocked_achievements))
-            self.hovers.append((rect, "Achievements", {}, self.about_achievements()))
+            self.hovers.append((rect, phrase("general.achievements"), {}, self.about_achievements()))
         for j, line in enumerate(self.wrap(about, self.body, 276)[:7]):
             self.text(line, (middle, y + 60 + j * 19), self.body, BLACK, centred=True)
-        status = "Bought" if offer.sold else f"{run.cost(offer.name)}G"
+        status = phrase("shop.bought") if offer.sold else gold_amount(run.cost(offer.name))
         if not offer.sold and not affordable:
             status = phrase("shop.need_gold" if run.gold < run.cost(offer.name) else "shop.locked", cost=run.cost(offer.name))
         self.text(status, (middle, y + 184), self.title, BLACK, centred=True)
@@ -1003,7 +1061,8 @@ class Game:
 
     def draw_shop(self):
         run = self.run_state
-        self.header("Shop")
+        self.header(phrase("shop.title"))
+        self.button((W - 140, 4, 100, 28), phrase("shop.to_preview"), self.check_preview, font=self.small)
         for i in range(6):
             self.draw_card(i, 14 + (i % 3) * 314, 38 + (i // 3) * 208)
         can_sell = run.count("barter")
@@ -1039,16 +1098,17 @@ class Game:
             if sellable:
                 self.buttons.append((rect, lambda name=name: run.sell(name)))
             if name in ("achievements", "more_achievements") and run.unlocked_achievements:
-                self.hovers.append((rect, "Achievements", {}, self.about_achievements()))
+                self.hovers.append((rect, phrase("general.achievements"), {}, self.about_achievements()))
+            self.hovers.append((rect, label, {}, describe(self.upgrade(name))))
         if run.count("re_roll"):
             self.button((14, H - 46, 150, 36), phrase("shop.reroll", cost=f"{run.reroll_cost():g}"), run.reroll,
                         run.gold >= run.reroll_cost())
         rmb = {name: phrase(f"shop.rmb_choices.{name}") for name in run.rmb_options()}
         shift = {name: self.upgrade(name)["name"] for name in run.shift_options()}
-        element = {name: name.title() for name in run.element_options()}
-        self.draw_choice((172, 206), "RMB", "rmb", run.rmb_options(), rmb)
-        self.draw_choice((386, 186), "Shift", "shift", run.shift_options(), shift)
-        self.draw_choice((580, 222), "Bullet", "element", run.element_options(), element)
+        element = {name: phrase(f"shop.elements.{name}") for name in run.element_options()}
+        self.draw_choice((172, 206), phrase("shop.choices.rmb"), "rmb", run.rmb_options(), rmb)
+        self.draw_choice((386, 186), phrase("shop.choices.shift"), "shift", run.shift_options(), shift)
+        self.draw_choice((580, 222), phrase("shop.choices.element"), "element", run.element_options(), element)
         self.button((W - 150, H - 46, 136, 36), phrase("general.to_combat"), self.start)
         self.draw_tooltip()
 
@@ -1066,6 +1126,7 @@ class Game:
         height = 190 + len(lines) * 26
         top = max(40, (H - height) // 2)
         self.panel((80, top, W - 160, height))
+        self.corner = W - 120, top + 12
         self.text(title, (W / 2, top + 55), self.big, self.ui["gold"], centred=True, shadow=True)
         for i, line in enumerate(lines):
             self.text(line, (W / 2, top + 112 + i * 26), centred=True)
@@ -1075,9 +1136,9 @@ class Game:
         """Previous and Next, only when everything does not fit on one page."""
         pages = (count - 1) // per_page + 1
         if pages > 1:
-            self.button((W / 2 - 200, H - 58, 110, 36), "Newer", lambda: self.turn_page(-1), self.page > 0)
+            self.button((W / 2 - 200, H - 58, 110, 36), phrase("general.newer"), lambda: self.turn_page(-1), self.page > 0)
             self.text(f"{self.page + 1} / {pages}", (W / 2, H - 40), centred=True)
-            self.button((W / 2 + 90, H - 58, 110, 36), "Older", lambda: self.turn_page(1), self.page < pages - 1)
+            self.button((W / 2 + 90, H - 58, 110, 36), phrase("general.older"), lambda: self.turn_page(1), self.page < pages - 1)
 
     def turn_page(self, step):
         self.page += step
@@ -1086,14 +1147,14 @@ class Game:
         ui = self.ui
         self.text(phrase("general.title"), (W / 2, 84), self.big, ui["gold"], centred=True, shadow=True)
         self.button((80, 130, 800, 62), phrase("general.new_run"), self.open_choose, font=self.title)
-        for i, (label, action) in enumerate(((phrase("general.past_saves"), self.open_past), ("Tutorial", self.start_tutorial),
-                                             ("Controls", lambda: self.open_screen("controls")),
-                                             ("Options", lambda: self.open_screen("options")), ("Mastery", self.open_mastery))):
-            self.button((80 + i * 162, 204, 152, 48), label, action)
+        for i, (name, action) in enumerate((("past_saves", self.open_past), ("tutorial", self.start_tutorial),
+                                            ("controls", lambda: self.open_screen("controls")),
+                                            ("options", lambda: self.open_screen("options")), ("mastery", self.open_mastery))):
+            self.button((80 + i * 162, 204, 152, 48), phrase(f"general.{name}"), action)
         for i, style in enumerate(self.styles):         # a switch between the two looks
             rect, chosen = (700 + i * 90, 18, 90, 34), style is self.style
             self.panel(rect, ui["button"] if chosen else ui["disabled"], WHITE if chosen else ui["muted"])
-            self.text(style.name.title(), (rect[0] + 45, 35), self.body, WHITE if chosen else ui["muted"], centred=True, shadow=chosen)
+            self.text(phrase(f"menu.looks.{style.name}"), (rect[0] + 45, 35), self.body, WHITE if chosen else ui["muted"], centred=True, shadow=chosen)
             self.buttons.append((rect, lambda style=style: self.choose_style(style)))
         self.text(phrase("menu.saved_runs"), (80, 270), self.title, ui["muted"])
         if not self.saved:
@@ -1107,11 +1168,11 @@ class Game:
                 self.text(when(save.started), (98, y + 11), self.title)
                 line = phrase("menu.save_line", lives=run.lives, gold=f"{run.gold:g}", levels=run.levels_completed)
                 self.text((MODE_NAMES[run.mode] + "   " if run.mode != "T" else "") + line, (98, y + 34), self.small, ui["muted"])
-                self.button((W - 312, y + 12, 104, 34), "Load", lambda name=name: self.load_run(name))
+                self.button((W - 312, y + 12, 104, 34), phrase("menu.load"), lambda name=name: self.load_run(name))
             else:
                 self.text(name, (98, y + 11), self.title)
-                self.text(phrase("menu.unreadable"), (98, y + 34), self.small, (255, 130, 140))
-            self.button((W - 200, y + 12, 104, 34), "Delete", lambda name=name: self.ask_delete(name))
+                self.text(phrase("menu.unreadable"), (98, y + 34), self.small, MENUS["warning"])
+            self.button((W - 200, y + 12, 104, 34), phrase("general.delete"), lambda name=name: self.ask_delete(name))
         self.draw_pages(len(self.saved), SAVES_PER_PAGE)
         self.draw_confirm()
 
@@ -1134,31 +1195,31 @@ class Game:
                 self.buttons.append((rect, lambda past=past: self.show_past(past)))
             else:
                 self.text(name, (x, y + 32), self.small, centred=True)
-                self.text(phrase("past.unreadable"), (x, y + 74), self.small, (255, 130, 140), centred=True)
-                self.button((x - 60, y + 100, 120, 34), "Delete", lambda name=name: self.ask_delete(name, True))
-        self.button((24, H - 58, 130, 36), "Back", self.open_menu)
+                self.text(phrase("past.unreadable"), (x, y + 74), self.small, MENUS["warning"], centred=True)
+                self.button((x - 60, y + 100, 120, 34), phrase("general.delete"), lambda name=name: self.ask_delete(name, True))
+        self.button((24, H - 58, 130, 36), phrase("general.back"), self.open_menu)
         self.draw_pages(len(self.past), PAST_PER_PAGE)
         self.draw_confirm()
 
     def highest(self, past):
-        return "none" if past.highest is None else past.highest
+        return phrase("general.none") if past.highest is None else past.highest
 
     def draw_past_detail(self):
         past, ui = self.past_shown, self.ui
         self.text(when(past.started), (W / 2, 60), self.title, ui["gold"], centred=True, shadow=True)
         self.panel((60, 96, W - 120, 190))
-        facts = (("levels", past.levels), ("gold", f"{past.gold:g}G"), ("tanks", past.tanks), ("bosses", past.bosses),
+        facts = (("levels", past.levels), ("gold", gold_amount(past.gold)), ("tanks", past.tanks), ("bosses", past.bosses),
                  ("highest", self.highest(past)))
         for i, (label, value) in enumerate(facts):
             y = 118 + i * 31
             self.text(phrase(f"past.facts.{label}"), (90, y), colour=ui["muted"])
             self.text(str(value), (W - 90 - self.font.size(str(value))[0], y))
         self.panel((60, 306, W - 120, 336))
-        self.text("Upgrades", (90, 326), self.title, ui["gold"])
-        labels = [self.label(n, k) for n, k in past.upgrades.items()] or ["None"]
+        self.text(phrase("general.upgrades"), (90, 326), self.title, ui["gold"])
+        labels = [self.label(n, k) for n, k in past.upgrades.items()] or [phrase("past.no_upgrades")]
         for i, label in enumerate(labels):
             self.text(label, (90 + i % 3 * 268, 356 + i // 3 * 17), self.small)
-        self.button((60, H - 58, 130, 36), "Back", self.open_past_again)
+        self.button((60, H - 58, 130, 36), phrase("general.back"), self.open_past_again)
 
     def open_past_again(self):
         self.state = "past"
@@ -1166,11 +1227,17 @@ class Game:
     def draw_confirm(self):
         if not self.confirm:
             return
+        self.ask(phrase("delete.question"), [self.confirm[0], phrase("delete.warning")],
+                 (phrase("general.delete"), self.delete_confirmed),
+                 (phrase("delete.keep"), lambda: setattr(self, "confirm", None)))
+
+    def ask(self, question, lines, yes, no):
+        """A question over the top of a screen. `lines` is two lines of text, and `yes` and `no` are (label, action)."""
         self.buttons = []                 # nothing behind the question can be clicked
-        self.overlay(phrase("delete.question"), [self.confirm[0], phrase("delete.warning")], "")
+        self.overlay(question, lines, "")
         top = (H - 242) // 2
-        self.button((W / 2 - 170, top + 180, 160, 40), "Delete", self.delete_confirmed)
-        self.button((W / 2 + 10, top + 180, 160, 40), "Keep", lambda: setattr(self, "confirm", None))
+        for x, (label, action) in ((W / 2 - 170, yes), (W / 2 + 10, no)):
+            self.button((x, top + 180, 160, 40), label, action)
 
     def backdrop(self):
         """The background, tinted towards the level's path wherever a level is being shown."""
@@ -1200,7 +1267,7 @@ class Game:
 
     def draw_options(self):
         ui, options = self.ui, self.options
-        self.text("Options", (W / 2, 80), self.big, ui["gold"], centred=True, shadow=True)
+        self.text(phrase("general.options"), (W / 2, 80), self.big, ui["gold"], centred=True, shadow=True)
         planes = self.unlocks.planes or self.mode == "P"
         self.panel((180, 150, W - 360, 402 + 72 * planes))
         for i, (label, name) in enumerate(((phrase("options.music_volume"), "music"), (phrase("options.sound_volume"), "sound"))):
@@ -1209,22 +1276,22 @@ class Game:
             self.button((520, y, 46, 42), "-", lambda name=name: self.change_volume(name, -1), value > 0)
             self.text(f"{round(value * 100)}%", (618, y + 21), centred=True)
             self.button((670, y, 46, 42), "+", lambda name=name: self.change_volume(name, 1), value < 1)
-        for i, (label, on, action) in enumerate((("Music", self.audio.music_on, self.toggle_music),
+        for i, (label, on, action) in enumerate(((phrase("options.music"), self.audio.music_on, self.toggle_music),
                                                  (phrase("options.screen_shake"), options.shake, self.toggle_shake),
-                                                 ("Fullscreen", self.fullscreen, self.toggle_fullscreen))):
+                                                 (phrase("options.fullscreen"), self.fullscreen, self.toggle_fullscreen))):
             y = 324 + i * 72
             self.text(label, (214, y + 12))
-            self.button((520, y, 196, 42), "On" if on else "Off", action)
+            self.button((520, y, 196, 42), phrase("options.on" if on else "options.off"), action)
         if planes:
             chosen = PLANES["controls"][options.plane_controls]
             self.text(phrase("options.plane_controls"), (214, 552))
             self.text(chosen["hint"], (214, 592), self.small, ui["muted"])
             self.button((520, 540, 196, 42), chosen["name"], self.change_plane_controls)
-        self.button((180, 576 + 72 * planes, 130, 40), "Back", self.leave_screen)
+        self.button((180, 576 + 72 * planes, 130, 40), phrase("general.back"), self.leave_screen)
 
     def draw_controls(self):
         ui, y = self.ui, 92
-        self.text("Controls", (W / 2, 50), self.big, ui["gold"], centred=True, shadow=True)
+        self.text(phrase("general.controls"), (W / 2, 50), self.big, ui["gold"], centred=True, shadow=True)
         self.panel((80, y, W - 160, 546))
         y += 8
         for table in ("combat", "map", "anywhere"):
@@ -1246,20 +1313,20 @@ class Game:
                 self.text(key, (W - 106 - self.body.size(key)[0], y), self.body, ui["gold"])
                 y += 25
             y += 4
-        self.button((80, H - 62, 130, 40), "Back", self.leave_screen)
+        self.button((80, H - 62, 130, 40), phrase("general.back"), self.leave_screen)
 
     def draw_mastery(self):
         ui, mastery = self.ui, self.mastery
         modes = self.mastery_modes()
-        self.text("Mastery", (W / 2 if len(modes) == 1 else 170, 36), self.big, ui["gold"], centred=True, shadow=True)
+        self.text(phrase("general.mastery"), (W / 2 if len(modes) == 1 else 170, 36), self.big, ui["gold"], centred=True, shadow=True)
         for i, mode in enumerate(modes if len(modes) > 1 else ()):       # each mode has its own
-            x = 936 - (len(modes) - i) * 154 + 12
+            x = 908 - (len(modes) - i) * 154 + 12
             self.button((x, 12, 142, 36), MODE_NAMES[mode], lambda mode=mode: self.open_mastery(self.mastery_tab, mode), font=self.body)
             if mode == self.mastery_mode:
                 self.canvas.fill(ui["gold"], (x + 12, 52, 118, 3))
         self.text(phrase("mastery.about", craft=CRAFT_NAMES[self.mastery_mode]), (W / 2, 70), self.small,
                   ui["muted"], centred=True)
-        tabs = [("all", "All")] + [(c, f"{name} {mastery.points(c)}") for c, name in CATEGORY_NAMES.items()]
+        tabs = [("all", phrase("mastery.all"))] + [(c, f"{name} {mastery.points(c)}") for c, name in CATEGORY_NAMES.items()]
         for i, (tab, label) in enumerate(tabs + [("yours", phrase("mastery.yours", count=len(mastery.bought)))]):
             x = 24 + i * 154
             self.button((x, 88, 142, 36), label, lambda tab=tab: self.open_mastery(tab), font=self.body)
@@ -1299,9 +1366,9 @@ class Game:
             self.button((488, 598, 150, 36), phrase("general.more_pages", page=self.page + 1, pages=pages),
                         lambda: self.turn_page(1 - pages if self.page + 1 == pages else 1))
         self.draw_mastery_pick((648, 148, 288, 486))
-        self.button((24, H - 62, 130, 40), "Back", self.open_menu)
+        self.button((24, H - 62, 130, 40), phrase("general.back"), self.open_menu)
         note = phrase("general.could_not_save" if self.masteries.save_failed else "mastery.run_in_progress")
-        self.text(note, (174, H - 50), self.small, (255, 130, 140) if self.masteries.save_failed else ui["muted"])
+        self.text(note, (174, H - 50), self.small, MENUS["warning"] if self.masteries.save_failed else ui["muted"])
 
     def draw_mastery_pick(self, rect):
         """The chosen upgrade: what it does, how to pay for it, and a refund."""
@@ -1341,14 +1408,14 @@ class Game:
                         self.button((left, row, 36, 28), sign, lambda other=other: setattr(self, "mastery_paid", other), bool(other))
                 self.text(str(paid[c]) if paid else phrase("mastery.have", points=mastery.points(c)), (x + 204, row + 14), self.body, centred=True)
         ready = mastery.can_buy(name, paid)
-        label = "Max" if full else phrase("mastery.buy", cost=cost)
+        label = phrase("mastery.max") if full else phrase("mastery.buy", cost=cost)
         self.button((x + 12, y + h - 58, 126, 40), label, self.buy_mastery, ready, font=self.body)
-        refund = phrase("mastery.refund", points=sum(mastery.refund_value(name).values())) if n else "Refund"
+        refund = phrase("mastery.refund", points=sum(mastery.refund_value(name).values())) if n else phrase("mastery.nothing_to_refund")
         self.button((x + w - 138, y + h - 58, 126, 40), refund,
                     self.refund_mastery, bool(n) and not needed, font=self.body)
         if not full and not ready:
             self.text(phrase("mastery.not_enough" if available(u, mastery.owned) else "mastery.needs_upgrade"),
-                      (middle, y + h - 70), self.small, (255, 130, 140), centred=True)
+                      (middle, y + h - 70), self.small, MENUS["warning"], centred=True)
 
     def draw_learned(self):
         """The last page of the tutorial."""
@@ -1361,7 +1428,7 @@ class Game:
                 y += 22
             y += 8
         self.button((W / 2 - 250, 610, 240, 48), phrase("general.new_run"), self.open_choose)
-        self.button((W / 2 + 10, 610, 240, 48), "Menu", self.open_menu)
+        self.button((W / 2 + 10, 610, 240, 48), phrase("general.menu"), self.open_menu)
 
     def draw_choose(self):
         """A card for each mode. A locked one says how to unlock it, but not what it is."""
@@ -1369,13 +1436,13 @@ class Game:
         self.text(phrase("choose.title"), (W / 2, 110), self.big, ui["gold"], centred=True, shadow=True)
         for i, mode in enumerate(MODES):
             x, y, has = 40 + i * 300, 180, self.unlocks.has(mode)
-            rect, middle, craft = (x, y, 280, 390), x + 140, CRAFT_NAMES[mode]
+            rect, middle = (x, y, 280, 390), x + 140
             self.panel(rect, ui["panel"] if has else ui["disabled"], WHITE if has else ui["muted"])
             for j, look in enumerate((ART["player"], ART["enemy_colours"][0]) if has else ()):
-                self.style.tank_icon(self.canvas, look, middle - 55 + j * 110, y + 90, 4, craft)
+                self.style.tank_icon(self.canvas, look, middle - 55 + j * 110, y + 90, 4, PICTURES[mode])
             if not has:
                 self.text("?", (middle, y + 90), self.big, centred=True, shadow=True)
-            self.text(MODE_NAMES[mode] if has else "Locked", (middle, y + 180), self.title, ui["gold"] if has else WHITE,
+            self.text(MODE_NAMES[mode] if has else phrase("choose.locked"), (middle, y + 180), self.title, ui["gold"] if has else WHITE,
                       centred=True, shadow=True)
             # which run to do it in is a secret too, until that mode is unlocked
             before = next((m for m, after in UNLOCKS.items() if after == mode), "T")
@@ -1389,10 +1456,11 @@ class Game:
                 self.buttons.append((rect, lambda mode=mode: self.new_run(mode)))
             elif CRAFT[mode]["unlock_button"]:
                 self.button((middle - 90, y + 330, 180, 42), phrase("choose.unlock_now"), lambda mode=mode: self.unlocks.unlock(mode))
-        self.button((40, H - 72, 130, 40), "Back", self.open_menu)
+        self.button((40, H - 72, 130, 40), phrase("general.back"), self.open_menu)
 
     def draw(self):
         self.buttons, self.hovers = [], []
+        self.corner = W - 34, 4           # where the X goes, unless something is drawn over the screen
         self.fit_window()
         self.audio.set_scene(self.music_scene())
         self.screen.fill(self.backdrop())
@@ -1423,16 +1491,16 @@ class Game:
             run = self.run_state
             if self.state == "paused":
                 note = phrase("paused.leaving_tutorial" if self.tutorial else "paused.leaving_run")
-                self.overlay("Paused", [note, "", ""], phrase("paused.keys"))
-                for i, (label, action) in enumerate((
-                        ("Resume", self.advance_screen), ("Controls", lambda: self.open_screen("controls")),
-                        ("Options", lambda: self.open_screen("options")), ("Menu", self.open_menu))):
-                    self.button((112 + i * 188, 364, 172, 44), label, action)
+                self.overlay(phrase("paused.title"), [note, "", ""], phrase("paused.keys"))
+                for i, (name, action) in enumerate((
+                        ("paused.resume", self.advance_screen), ("general.controls", lambda: self.open_screen("controls")),
+                        ("general.options", lambda: self.open_screen("options")), ("general.menu", self.open_menu))):
+                    self.button((112 + i * 188, 364, 172, 44), phrase(name), action)
             elif self.state == "died":
                 left = phrase("died.one_life_left" if run.lives == 1 else "died.lives_left", lives=run.lives)
                 self.overlay(phrase("died.base" if self.combat.player.alive else "died.tank"), [left], phrase("died.keys"))
             elif self.state == "won":
-                lines = [f"{label}: {value:g}G" for label, value in self.rows] or [phrase("won.no_rewards")]
+                lines = [phrase("won.reward", name=label, gold=gold_amount(value)) for label, value in self.rows] or [phrase("won.no_rewards")]
                 if self.new_achievements:
                     lines += textwrap.wrap(", ".join(ACHIEVEMENT_NAMES[n] for n in self.new_achievements), 50)
                 if self.mastered:
@@ -1452,16 +1520,18 @@ class Game:
                 self.overlay(phrase("over.title"), lines + self.unlock_hint(), phrase("over.keys"))
         if self.save_failed and self.state not in MENU_STATES:
             message = phrase("general.could_not_save")
-            self.text(message, (W - 12 - self.small.size(message)[0], 12), self.small, (255, 90, 100), shadow=True)
+            right = {"shop": 150, "map": 44, "preview": 44}.get(self.state, 12)      # beside the buttons
+            self.text(message, (W - right - self.small.size(message)[0], 12), self.small, MENUS["save_warning"], shadow=True)
+        self.draw_close()
         pygame.display.flip()
 
     def run(self):
-        running, pending = True, 0.0
-        while running:
+        pending = 0.0
+        while self.running:
             pending += min(self.clock.tick(60) / 1000, 0.05)
             for event in pygame.event.get():
                 if event.type == pygame.QUIT:
-                    running = False
+                    self.close()          # the window's own close button does not ask first
                 elif event.type == pygame.KEYDOWN:
                     alt_enter = event.key == pygame.K_RETURN and event.mod & pygame.KMOD_ALT
                     if event.key == pygame.K_F11 or alt_enter:

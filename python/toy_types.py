@@ -1,9 +1,10 @@
 """The toy style's artwork for the special types of enemy. Everything faces right, on a square with its middle at (72, 72)."""
 import pygame
 
+from .colours import TOY
 from .gfx import COLOURS, GUN_COLOUR, shade
 
-INK = (38, 40, 52)
+INK = TOY["outline"]
 STEEL, WARD, WHITE = (tuple(COLOURS["types"][c]) for c in "svw")
 
 
@@ -69,7 +70,7 @@ def sniper_turret(e, look, body, dark, high):
     e.disc(INK, 72, 72, 23)
     e.disc(body, 72, 71, 18)
     e.box(STEEL, 58, 42, 36, 16, 6)      # scope
-    e.disc((235, 60, 70), 88, 50, 4)
+    e.disc(TOY["sniper_lens"], 88, 50, 4)
 
 
 def rusher_hull(e, look, body, dark, high):
@@ -176,7 +177,7 @@ def sniper_gun(e, look, body, dark, high):
     e.box(STEEL, 148, 59, 16, 26, 4)
     e.disc(INK, 62, 72, 16)
     e.disc(high, 62, 72, 11)
-    e.disc((235, 60, 70), 62, 72, 5)
+    e.disc(TOY["sniper_lens"], 62, 72, 5)
 
 
 def heavy_gun(e, look, body, dark, high):
@@ -193,7 +194,7 @@ def sniper_ship(e, look, body, dark, high):
     e.rect(high, 16, 63, 108, 5, 2)
     e.box(STEEL, 54, 56, 40, 32, 13)
     e.disc(INK, 74, 72, 7)
-    e.disc((235, 60, 70), 74, 72, 4)
+    e.disc(TOY["sniper_lens"], 74, 72, 4)
 
 
 def rusher_ship(e, look, body, dark, high):

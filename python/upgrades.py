@@ -14,7 +14,7 @@ BY_NAME = {u["internal_name"]: u for u in UPGRADES}
 BY_ID = {u["id"]: u for u in UPGRADES}
 ACHIEVEMENTS = json.loads((SETTINGS / "achievements.json").read_text())
 CATEGORIES = "SADU"
-CATEGORY_NAMES = {"S": "Speed", "A": "Attack", "D": "Defence", "U": "Utility"}
+CATEGORY_NAMES = {c: phrase(f"general.paths.{c}") for c in CATEGORIES}
 BASICS = [u["internal_name"] for u in UPGRADES if "B" in u["category"]]
 MAX_COPIES = 10
 RMB_UPGRADES = {"temporary_wall": "wall", "big_bullet": "big", "decoy": "decoy",
@@ -411,7 +411,7 @@ class Run:
                              start_gold // max(1, limit("interesting", 2)) * limit("interesting"))
             extra += scraps
             if extra:
-                rows.append(("Upgrades", extra))
+                rows.append((phrase("won.rewards.upgrades"), extra))
             self.beaten.add(level_key)
             self.enemy_gold += enemies + bosses
             self.levels_completed += 1
@@ -422,7 +422,7 @@ class Run:
             new = [a for a in achieved if a not in have and a in self.unlocked_achievements]
             if new:
                 self.earned_achievements[level_key] = have | set(new)
-                rows.append(("Achievements", len(new) + len(new) // 2))
+                rows.append((phrase("won.rewards.achievements"), len(new) + len(new) // 2))
         total = sum(v for _, v in rows)
         self.gold += total
         self.total_gold += total
@@ -433,8 +433,8 @@ class Run:
         self.gold += amount
         self.total_gold += amount
         for i, (label, value) in enumerate(rows):
-            if label == "Upgrades":
+            if label == phrase("won.rewards.upgrades"):
                 rows[i] = (label, value + amount)
                 return
-        at = next((i for i, (label, _) in enumerate(rows) if label == "Achievements"), len(rows))
-        rows.insert(at, ("Upgrades", amount))
+        at = next((i for i, (label, _) in enumerate(rows) if label == phrase("won.rewards.achievements")), len(rows))
+        rows.insert(at, (phrase("won.rewards.upgrades"), amount))
