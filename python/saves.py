@@ -11,15 +11,17 @@ from .enemy_types import BY_NAME as TYPES_BY_NAME, CONFIG as ENEMY_TYPES
 from .goals import BY_KIND as GOALS_BY_KIND
 from .levelmap import LevelMap
 from .modes import MODES
-from .upgrades import BY_NAME, CATEGORIES, Offer, Run, achievement_order, in_mode, limit
+from .upgrades import BY_NAME, CATEGORIES, Offer, Run, in_mode, limit
 from .wording import phrase
 
 FOLDER = GAME / "saves"    # runs in progress; lost runs go in saves/past
 VERSION = 1
 RUN_NUMBERS = {"gold": float, "total_gold": float, "lives": int, "enemy_gold": int, "levels_completed": int,
-               "hold_bought": int, "extra_lives_bought": int, "free_rerolls": int, "scouted": int,
+               "held": int, "extra_lives_bought": int, "free_rerolls": int, "scouted": int,
                "lost_armor": int, "lost_friendlies": int, "hull_lost": float}
-NEWER_NUMBERS = ("scouted", "lost_armor", "lost_friendlies", "hull_lost")     # missing from older saves, where they are 0
+NEWER_NUMBERS = ("held", "scouted", "lost_armor", "lost_friendlies", "hull_lost")     # missing from older saves, where they are 0
+# upgrades since taken out of the game -> the gold a run in progress gets back for each
+RETIRED = {"even_cheaper_re_rolls": 4, "shorter_fuse": 3, "town_destruction": 4}
 DAMAGED = (ET.ParseError, LookupError, ValueError, TypeError, AttributeError, ArithmeticError, OSError)
 
 
@@ -182,7 +184,7 @@ def load(name):
 def write_run(root, run):
     e = ET.SubElement(root, "run", {k: repr(getattr(run, k)) for k in RUN_NUMBERS},
                       mode=run.mode, rmb=run.rmb, shift=run.shift or "", element=run.element or "",
-                      holding=str(int(run.holding)), achievements=" ".join(run.achievement_order), seed=reseed(run.rng))
+                      holding=str(int(run.holding)), seed=reseed(run.rng))
     add_upgrades(e, run.owned)
     add_upgrades(ET.SubElement(e, "started"), run.started)
     for f in run.friendlies:
@@ -202,14 +204,12 @@ def read_run(e):
     run.mode = read_mode(e)
     run.rng = random.Random(int(e.get("seed")))
     run.holding = e.get("holding") == "1"
-    order = achievement_order(int(e.get("seed")))      # for older saves, and any achievements added since
-    saved = [n for n in dict.fromkeys(e.get("achievements", "").split()) if n in order]
-    run.achievement_order = saved + [n for n in order if n not in saved]
     run.owned, others = split_modes(read_upgrades(e), run.mode)
     started = e.find("started")        # missing from saves made before Mastery
     if started is not None:
         run.started = read_upgrades(started)
     run.gold += sum(BY_NAME[n]["cost"] * max(0, k - run.started.get(n, 0)) for n, k in others.items())       # paid back
+    run.gold += sum(RETIRED.get(n, 0) * k for n, k in read_upgrades(e, known_only=False).items() if n not in BY_NAME)
     run.friendlies = [{"armour": int(f.get("armour"))} for f in e.findall("friendly")][:run.count("friendly") * limit("friendly")]
     run.rmb = e.get("rmb") if e.get("rmb") in run.rmb_options() else "bomb"
     options = run.shift_options()      # saves from before Jump have no "shift"

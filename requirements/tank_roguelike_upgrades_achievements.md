@@ -5,9 +5,26 @@
 
 ## 1. Achievements
 
-Each round a player may earn achievements by playing in a certain way, each achievement giving 1 additional gold and every 2 achievements done at once giving 1 additional gold.
+Each round a player may earn achievements by playing in a certain way, each achievement giving 1 to 3 additional gold. Harder ones give more.
 
-Below is a table of the possible achievements, which can only be earned once they have been unlocked. The Achievements upgrade unlocks 3 of them at random, and each More Achievements unlocks 3 more. The order is picked at the start of the run, so selling and buying them again gives the same ones:
+Below is a table of the possible achievements, which can only be earned once they have been unlocked. They come in groups of 3 that mix easy and hard ones. The Achievements upgrade unlocks group 1, and each More Achievements unlocks the next group:
+
+|Achievement|Group|Gold|
+|:--|---|---|
+|Main Fire Only|1|1|
+|Long Range|1|1|
+|Sniper|1|2|
+|Deflector|2|1|
+|Speedrun|2|1|
+|Broken Down|2|2|
+|Friendly Enemy Fire|3|1|
+|Very Close Quarters|3|1|
+|Alternate Fire Only|3|2|
+|Bank Shot Artist|4|2|
+|Passive|4|3|
+|Demolition Expert|4|3|
+
+This is what each one requires:
 
 |Achievement Name|Achievement Description|Internal Desc (what it actually requires)|
 |:--|---|---|
@@ -16,11 +33,11 @@ Below is a table of the possible achievements, which can only be earned once the
 |Alternate Fire Only|Only used your alternate fire|Did not click LMB, clicks RMB at least once|
 |Passive|Did not shoot a single time|Did not click LMB or RMB|
 |Broken Down|Did not move|Did not click WASD|
-|Speedrun|Completed a round in under 10 seconds||
+|Speedrun|Completed a round in under 10 seconds, plus 2 for each Position|12 seconds at Position 1 and 28 at Position 9|
 |Bank Shot Artist|Hit an enemy with a bullet that bounced off a wall||
 |Deflector|Shot three or more enemy bullets||
 |Friendly Enemy Fire|An enemy shot itself or another enemy||
-|Demolition Expert|Destroy every wall||
+|Demolition Expert|Destroyed an enemy with a bomb or barrel|Barrels only count if the player set them off|
 |Very Close Quarters|Hit an enemy from close|Within the same radius as a bomb, when the damage hits the enemy rather than when you fire it|
 |Long Range|Hit an enemy from very far away|Hit an enemy from X% away (defined in settings.json and as a % of the map size)|
 |A player can see the achievements they've unlocked for the level.|||
@@ -32,8 +49,8 @@ Below is a table of the possible upgrades:
 
 |ID|Upgrade Name|Upgrade Description|Category|Cost|Requires|Limits|
 |:--|:--|---|---|---|---|---|
-|1|Re-roll|You can re-roll the Shop for {1}G|BF|3G||3|
-|2|Achievements|Unlocks {1} random achievements, which earn gold when you complete them|BF|3G||3|
+|1|Re-roll|You can re-roll the Shop for {1}G|BF|3G||2|
+|2|Achievements|Unlocks 3 achievements, which earn gold when you complete them. Harder ones pay more|BF|3G|||
 |3|Barter|You can sell upgrades for {1}G|BF|3G||2|
 |4|Faster Shots|Increase your bullet speed by {1}%|SR|3G||10|
 |5|Faster Tank|Increase your tank speed by {1}%|SR|3G||10|
@@ -45,12 +62,11 @@ Below is a table of the possible upgrades:
 |11|Friendly Fire Defence|Your bullets no longer destroy your tank, but can destroy your armor/shields.|D|6G|||
 |12|Friendly Fire Immunity|Your bullets no longer destroy your tank, armor or shields|D|3G|11||
 |13|Friendly Bomb Immunity|Your bombs no longer destroy your tank, armor or shields|D|6G|12||
-|14|Temporary Wall|Instead of bombs your RMB button builds a wall up to {1} tiles long, once per round. Bullets destroy parts they hit|D|8G||6|
+|14|Temporary Wall|Instead of bombs your RMB button builds a wall up to {1} tiles long, once per round. Bullets and bombs destroy parts they hit|D|8G||6|
 |15|Tank Engineering|You can shoot {1} additional temporary wall each round that dies when a bullet hits it|DR|3G|14|1|
 |16|City Builder|Your temporary wall can only be destroyed by bombs|D|6G|14||
 |17|Bigger Bombs|Your bombs are {1}% bigger and have a {2}% bigger radius|AR|4G||10, 10|
-|18|Town Destruction|Your bombs can destroy temporary walls|A|4G|17||
-|19|City Destruction|Your bombs can destroy any wall|A|8G|18||
+|19|City Destruction|Your bombs can destroy any wall|A|8G|17||
 |20|More Bombs|You can deploy {1} additional bomb|AR|4G||1|
 |21|Big Bullet|Instead of bombs your RMB button now shoots {1} slower, larger bullet per round|A|6G||1, 80, 150|
 |22|Many Grand Bullets|You can shoot {1} additional Big Bullet each round|AR|4G|21|1|
@@ -65,9 +81,8 @@ Below is a table of the possible upgrades:
 |31|Bank Shots|You can calculate using shots that hit walls|UAE|5G|24||
 |32|Money Money Money|At the end of each round, earn {1}G|UFR|5G||1|
 |33|Interesting|At the end of each round, earn {1}G per {2}G you started with, up to {3}G|UF|5G||1, 4, 3|
-|34|Cheaper Re-rolls|Your re-rolls cost {1}G|UF|2G|1|2|
-|35|Even Cheaper Re-Rolls|Your re-rolls cost {1}G|UF|4G|34|1|
-|36|Free Re-rolls|You get {1} additional {2}G re-roll|UFR|4G|34|1, 0|
+|34|Cheaper Re-rolls|Your re-rolls cost {1}G|UF|3G|1|1|
+|36|Free Re-rolls|You get {1} additional {2}G re-roll|UFR|3G|34|1, 0|
 |37|Scraps|Enemy tanks leave scraps when destroyed - run over them to get {1}G|UF|6G||0.5|
 |38|Friendly|You get {1} additional basic friendly tank|UR|2G (4G for enemies)||1|
 |39|Better Friendlies|Your friendly tanks start with Faster Shots, Faster Tank and Tank Armor|U|5G|38||
@@ -75,12 +90,10 @@ Below is a table of the possible upgrades:
 |41|Quick Reload|Decrease your reload time by {1}%|SAR|2G||10|
 |42|Dash|Press shift once per round to move {1}x as fast for {2} seconds|S|4G||2, 3|
 |43|Longer Dash|Your dash lasts {1} extra second|SR|3G|42|1|
-|44|Short Fuse|Your bombs explode {1} second sooner|SA|4G||1|
-|45|Shorter Fuse|Your bombs explode {1} second sooner|SA|3G|44|1|
+|44|Short Fuse|Your bombs explode {1} seconds sooner|SA|4G||2|
 |46|Momentum|For the first {1} seconds after a kill you move {2}x as fast|S|5G||2, 1.5|
 |47|Extra Life|Get {1} additional life|DFR|8G||1|
 |48|Laser Sight|Shows your shots' paths, including bounces|UF|8G|||
-|49|Hold|Keep the rest of this Shop for the next one (single use)|UFR|0G|||
 |50|Jump|Press Shift once per round to leap {1} tiles the way you're moving, over walls, bombs and bullets|S|5G||2, 0.45|
 |51|Extra Springs|You can jump {1} additional time each round|SR|3G|50|1|
 |52|Heavy Landing|Landing a jump destroys nearby bullets and stuns nearby enemies for {1} second|SA|5G|50|1, 1.5|
@@ -131,7 +144,8 @@ Below is a table of the possible upgrades:
 |97|Armor Repair|In the Shop, you can restore destroyed Tank Armor for {1}G each|UF|5G|7|3|
 |98|Friendly Repair|In the Shop, you can restore destroyed Friendly tanks for {1}G each|UF|5G|38|1|
 |99|Insulated Bullets|Enemy lightning can't destroy your bullets|AD|4G|||
-|100|More Achievements|Unlocks {1} more random achievements|UFR|3G|2|3|
+|100|More Achievements|Unlocks 3 more achievements|UFR|3G|2||
+|101|Hidden Bombs|Enemies don't notice your bombs until {1} seconds before they explode|AF|4G||0.25|
 |Categories are defined as:||||||
 
 - B = Basic
@@ -173,7 +187,6 @@ The numbers inside each upgrade are its _limits_, listed in order in upgrades.js
 |Upgrade Name|{1}|{2}|{3}|
 |:--|---|---|---|
 |Re-roll|gold per re-roll|||
-|Achievements|achievements unlocked|||
 |Barter|gold per sale|||
 |Faster Shots|% faster|||
 |Faster Tank|% faster|||
@@ -198,7 +211,6 @@ The numbers inside each upgrade are its _limits_, listed in order in upgrades.js
 |Money Money Money|gold earned|||
 |Interesting|gold earned|for each this much gold|most gold each round|
 |Cheaper Re-rolls|gold per re-roll|||
-|Even Cheaper Re-Rolls|gold per re-roll|||
 |Free Re-rolls|extra re-rolls|gold for each||
 |Scraps|gold per scrap|||
 |Friendly|friendly tanks|||
@@ -207,7 +219,6 @@ The numbers inside each upgrade are its _limits_, listed in order in upgrades.js
 |Dash|times normal speed|seconds||
 |Longer Dash|extra seconds|||
 |Short Fuse|seconds sooner|||
-|Shorter Fuse|seconds sooner|||
 |Momentum|seconds|times normal speed||
 |Extra Life|extra lives|||
 |Jump|tiles jumped|seconds in the air||
@@ -251,7 +262,7 @@ The numbers inside each upgrade are its _limits_, listed in order in upgrades.js
 |Shrapnel|bullets|||
 |Armor Repair|gold for each|||
 |Friendly Repair|gold for each|||
-|More Achievements|extra achievements unlocked|||
+|Hidden Bombs|seconds before it explodes that enemies notice it|||
 
 All upgrades should be defined in a upgrades.json with all 4 attributes (plus an internal name which is just what the current lowercase of Upgrade Name in snake case). If an upgrade isn't in the upgrades.json file, it cannot show up or be acquired
 
@@ -265,10 +276,12 @@ Specific notes on upgrades:
 - Upgrades the player started the run with (bought with Mastery, see the GDD) can't be sold, but they count towards the price of the next copy
 - 4 - All %'s compound, so -10% twice is -19% from the base
 - 7 - When the armour breaks, you lose it forever until you buy another instance of this upgrade or restore it (97), even if you lose the round + you can't sell Armor you have lost
+- 7 - Destroyed armor still counts as owned for upgrades that need it, so 8, 9, 10, 56 and 97 stay on offer and keep working. The Shop lists it as lost. It only counts towards the price and limit of new copies again once restored
 - 8, 9, 10 - Bombs also destroy shields + when you shoot, the 8 or 9 shield goes down but the 10 shield stays up + enemies should activate their shield when they think a bullet will hit them + shields from 8 and 9 stay up for 3 seconds, the 10 shield for 8 seconds from the start of the round (their limits), and all bullets bounce off them
 - 9 - Taking 9 replaces 8's effect
 - 10 - Taking 10 does allow you to use 8/9 later, but you can't have both active
 - 14 - Temporary walls are limited per round, not by how many are standing
+- 14/16 - Every blast destroys the temporary walls it reaches, including enemy bombs, mines, shells and barrels. The wall still protects tanks behind it from that blast
 - 14 - The wall is built along the tank's aim, from just in front of the tank to the first wall, tank, bomb or edge of the level, up to its limit of tiles. Each tile of it is destroyed separately
 - 14 - Enemies that can't hit any target shoot at temporary walls instead: the tile hiding their target if they can hit it, otherwise the nearest one they can. They ignore City Builder walls, and don't use up a Big Bullet on this
 - 16 - As bullets can't destroy these walls, a wall that would leave an enemy the player can't reach stops early to leave a gap
@@ -285,7 +298,8 @@ Specific notes on upgrades:
 - 40 - Any upgrades that affect bombs or "alternate" shots require the enemy to take this one first + the player does not need this
 - 1, 2, 3 - Basic upgrades can be sold like any other, including Barter itself (nothing more can be sold until it is bought again). A sold Basic upgrade is offered again in its Row 1 slot, from the next Shop or re-roll
 - 47 - You cannot sell this upgrade
-- 49 - You cannot sell this upgrade. It is used up after one Shop, each new purchase costs 1G more, and it does not count towards category odds
+- 18 - This was Town Destruction, and has been removed, as every bomb now does what it did. It is paid back as 35 and 45 are
+- 35, 45, 49 - These were Even Cheaper Re-Rolls, Shorter Fuse and Hold, and have been removed. 34 and 44 now do the work of the first two, and Hold is a free button in the Shop. A run in progress gets the gold back for the first two, and Mastery gives back its points
 - 40 - Enemies drop bombs when their target is close, and use temporary walls when a bullet is heading at them
 - 42/50/53/79 - If the player has more than one Shift effect, they can pick what Shift does within the Shop stage
 - 50 - A tank in the air can't be hit, but can aim and not shoot + if the landing spot is blocked the jump gets shorter, and if there is nowhere to land it isn't used up + a tank that isn't moving jumps the way it is facing + enemies jump to dodge bullets
@@ -332,3 +346,5 @@ Specific notes on upgrades:
 - 98 - A restored tank comes back like a new one, so it has armor with Better Friendlies. A tank that has only lost its armor can't be repaired
 - 99 - Lightning ignores these bullets, so it isn't used up on them and Static Charge gets nothing + it only covers the tank's own bullets, not those of its friendly tanks or decoys + it doesn't protect tanks from Chain Lightning
 - 100 - It can be bought until every achievement is unlocked (3 times, with 12 achievements) + only unlocked achievements are recorded, so one completed before it was unlocked can still be earned by replaying the level
+- 101 - Your own friendly tanks still notice your bombs + it doesn't affect barrels
+- All bombs, mines, shells and barrels destroy bullets in their blast, whoever fired them, except Big Bullets and any behind a wall

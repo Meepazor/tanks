@@ -23,7 +23,7 @@ from python.modes import ABOUT, CRAFT, CRAFT_NAMES, MODE_NAMES, PICTURES, PLANES
 from python.toy import ToyStyle
 from python.tutorial import STAGES, Stage
 from python.upgrades import (ACHIEVEMENTS, BY_ID, BY_NAME, CATEGORY_NAMES, MODES, REPAIRS, UPGRADES, Run, available, cats,
-                             describe, for_mode, limit, most_copies, repeatable, requirements_met, roman)
+                             achievement_group, describe, for_mode, limit, most_copies, repeatable, requirements_met, roman)
 from python.wording import entry, phrase, rows
 
 ART = json.loads((SETTINGS / "tanks.json").read_text())
@@ -31,7 +31,7 @@ STEP = 1 / 120
 W, H = 960, 720                        # the layout every screen uses; see canvas.py
 WHITE, BLACK = MENUS["text"], MENUS["dark_text"]
 ACHIEVEMENT_NAMES = {a["internal_name"]: a["name"] for a in ACHIEVEMENTS}
-ACHIEVEMENT_TEXT = {a["internal_name"]: a["description"] for a in ACHIEVEMENTS}
+ACHIEVEMENT_TEXT = {a["internal_name"]: describe(a) for a in ACHIEVEMENTS}
 RING_GAP, NODE_SIZE = 120, 24          # map distances before zooming
 SAVES_PER_PAGE, PAST_PER_PAGE = 5, 9
 MENU_STATES = ("menu", "past", "past_detail", "choose", "options", "controls", "learned", "mastery")
@@ -1023,8 +1023,12 @@ class Game:
 
     def about_achievements(self, earned=()):
         """What each unlocked achievement needs, for a tooltip."""
-        return [(phrase("preview.earned_here", name=ACHIEVEMENT_NAMES[n]) if n in earned else ACHIEVEMENT_NAMES[n], ACHIEVEMENT_TEXT[n])
-                for n in self.run_state.unlocked_achievements]
+        return self.list_achievements(self.run_state.unlocked_achievements, earned)
+
+    def list_achievements(self, names, earned=()):
+        pay = {a["internal_name"]: a.get("gold", 1) for a in ACHIEVEMENTS}
+        return [(phrase("preview.earned_here", name=ACHIEVEMENT_NAMES[n]) if n in earned else
+                 phrase("shop.achievement", name=ACHIEVEMENT_NAMES[n], gold=pay[n]), ACHIEVEMENT_TEXT[n]) for n in names]
 
     def draw_tooltip(self):
         if self.closing is not None:
@@ -1078,6 +1082,14 @@ class Game:
                 lines[-1] = trial
         return lines
 
+    def wrap_most(self, message, font, width, most):
+        """Wrap a message, but end it with dots if it needs more than `most` lines."""
+        lines = self.wrap(message, font, width)
+        if len(lines) > most:
+            lines = self.wrap(message, font, width - font.size(" ...")[0])[:most]
+            lines[-1] += " ..."
+        return lines
+
     def draw_card(self, i, x, y):
         run, offer = self.run_state, self.run_state.offers[i]
         rect = (x, y, 300, 198)
@@ -1093,7 +1105,7 @@ class Game:
         self.style.corners(self.canvas, rect, colours[0], colours[-1])
         middle = x + 150
         n = run.count(offer.name) + (0 if offer.sold else 1)
-        title = self.label(offer.name, n) if repeatable(u) and offer.name not in ("hold", "extra_life") else u["name"]
+        title = self.label(offer.name, n) if repeatable(u) and offer.name != "extra_life" else u["name"]
         self.text(title, (middle, y + 19), self.title, BLACK, centred=True)
         label = " / ".join(CATEGORY_NAMES[c] for c in cats(u)) or phrase("general.basic")
         self.text(label, (middle, y + 39), self.small, MENUS["card_path"], centred=True)
@@ -1101,6 +1113,10 @@ class Game:
         if offer.sold and offer.name in ("achievements", "more_achievements") and run.unlocked_achievements:
             about = phrase("shop.unlocked", names=", ".join(ACHIEVEMENT_NAMES[n] for n in run.unlocked_achievements))
             self.hovers.append((rect, phrase("general.achievements"), {}, self.about_achievements()))
+        elif offer.name in ("achievements", "more_achievements"):
+            unlocks = achievement_group(1 if offer.name == "achievements" else n + 1)
+            about = phrase("shop.unlocks", names=", ".join(ACHIEVEMENT_NAMES[a] for a in unlocks))
+            self.hovers.append((rect, phrase("general.achievements"), {}, self.list_achievements(unlocks)))
         for j, line in enumerate(self.wrap(about, self.body, 276)[:7]):
             self.text(line, (middle, y + 60 + j * 19), self.body, BLACK, centred=True)
         status = phrase("shop.bought") if offer.sold else gold_amount(run.cost(offer.name))
@@ -1133,6 +1149,8 @@ class Game:
             self.button((x, 453, width, 24), label, action, able, font=self.small)
             x += width + 6
         owned = [(n, k) for n, k in run.owned.items() if k]
+        if run.lost_armor:
+            owned.append((None, run.lost_armor))        # destroyed, but it still counts for some things
         pages = max(1, math.ceil(len(owned) / OWNED_PER_PAGE))
         self.owned_page = min(self.owned_page, pages - 1)      # selling can empty the last page
         if pages > 1:
@@ -1142,6 +1160,12 @@ class Game:
         first = self.owned_page * OWNED_PER_PAGE
         for j, (name, k) in enumerate(owned[first:first + OWNED_PER_PAGE]):
             x, y, w, h = rect = (14 + (j % 3) * 314, 484 + (j // 3) * 26, 304, 22)
+            if not name:
+                label = phrase("shop.destroyed", name=self.label("tank_armor", k))
+                self.canvas.fill(self.ui["disabled"], rect)
+                self.text(label, (x + 8, y + (h - self.small.size(label)[1]) / 2), self.small, self.ui["muted"])
+                self.hovers.append((rect, label, {}, phrase("shop.about_destroyed")))
+                continue
             sellable = run.can_sell(name)
             self.canvas.fill(self.ui["button"] if sellable else self.ui["panel"], rect)
             label = self.label(name, k)
@@ -1151,26 +1175,39 @@ class Game:
             if name in ("achievements", "more_achievements") and run.unlocked_achievements:
                 self.hovers.append((rect, phrase("general.achievements"), {}, self.about_achievements()))
             self.hovers.append((rect, label, {}, describe(self.upgrade(name))))
-        if run.count("re_roll"):
-            self.button((14, H - 46, 150, 36), phrase("shop.reroll", cost=f"{run.reroll_cost():g}"), run.reroll,
-                        run.gold >= run.reroll_cost())
         rmb = {name: phrase(f"shop.rmb_choices.{name}") for name in run.rmb_options()}
         shift = {name: self.upgrade(name)["name"] for name in run.shift_options()}
         element = {name: phrase(f"shop.elements.{name}") for name in run.element_options()}
-        self.draw_choice((172, 206), phrase("shop.choices.rmb"), "rmb", run.rmb_options(), rmb)
-        self.draw_choice((386, 186), phrase("shop.choices.shift"), "shift", run.shift_options(), shift)
-        self.draw_choice((580, 222), phrase("shop.choices.element"), "element", run.element_options(), element)
-        self.button((W - 150, H - 46, 136, 36), phrase("general.to_combat"), self.start)
+        row = []                         # (label, its longest wording, action, enabled), from the left
+        if run.count("re_roll"):
+            row.append((phrase("shop.reroll", cost=f"{run.reroll_cost():g}"),) * 2 + (run.reroll, run.gold >= run.reroll_cost()))
+        hold, holding = phrase("shop.hold"), phrase("shop.holding")
+        row.append((holding if run.holding else hold, max(hold, holding, key=lambda s: self.font.size(s)[0]), run.hold, not run.held))
+        hold_at = len(row) - 1
+        crowded = len(row) == 2 and min(len(rmb), len(shift), len(element)) > 1        # leave "Bullet:" out to fit them all
+        for setting, names in (("rmb", rmb), ("shift", shift), ("element", element)):
+            options, start = list(names), phrase(f"shop.choices.{setting}") + ": "
+            if crowded and setting == "element":
+                start = ""
+            if len(options) > 1:         # a button that steps through what a key or bullet can do
+                chosen = getattr(run, setting)
+                following = options[(options.index(chosen) + 1) % len(options)]
+                longest = max(names.values(), key=lambda s: self.font.size(self.say(s))[0])
+                row.append((start + names[chosen], start + longest,
+                            lambda setting=setting, following=following: setattr(run, setting, following), True))
+        fight = phrase("general.to_combat")
+        widths = [self.font.size(self.say(longest))[0] for _, longest, _, _ in row] + [self.font.size(fight)[0]]
+        spare = min(32, (W - 28 - 8 * len(row) - sum(widths)) / len(widths))         # the same room around every label
+        x = 14
+        for i, (label, _, action, able) in enumerate(row):
+            rect = (x, H - 46, widths[i] + spare, 36)
+            self.button(rect, label, action, able)
+            if i == hold_at:
+                self.hovers.append((rect, hold, {}, phrase("shop.about_hold")))
+            x += rect[2] + 8
+        width = min(136, W - 14 - x)
+        self.button((W - 14 - width, H - 46, width, 36), fight, self.start)
         self.draw_tooltip()
-
-    def draw_choice(self, place, label, setting, options, names):
-        """A button that steps through what a key or bullet can do, when there is more than one option."""
-        if len(options) > 1:
-            run = self.run_state
-            chosen = getattr(run, setting)
-            following = options[(options.index(chosen) + 1) % len(options)]
-            self.button((place[0], H - 46, place[1], 36), f"{label}: {names[chosen]}",
-                        lambda: setattr(run, setting, following))
 
     def overlay(self, title, lines, hint):
         self.canvas.dim(BLACK, 150)
@@ -1281,8 +1318,9 @@ class Game:
         self.panel((60, 306 + extra, W - 120, 336 - extra))
         self.text(phrase("general.upgrades"), (90, 326 + extra), self.title, ui["gold"])
         labels = [self.label(n, k) for n, k in past.upgrades.items()] or [phrase("past.no_upgrades")]
+        gap = min(17, (280 - extra) / math.ceil(len(labels) / 3))      # closer together if there are a lot
         for i, label in enumerate(labels):
-            self.text(label, (90 + i % 3 * 268, 356 + extra + i // 3 * 17), self.small)
+            self.text(label, (90 + i % 3 * 268, 356 + extra + i // 3 * gap), self.small)
         self.button((60, H - 58, 130, 36), phrase("general.back"), self.open_past_again)
 
     def final_names(self, kinds):
@@ -1572,15 +1610,12 @@ class Game:
             self.text(str(value), (448 - self.font.size(str(value))[0], y - 2))
         self.panel((488, 224, 412, 262))
         self.text(phrase("victory.rewards"), (512, 240), self.title, ui["gold"])
-        for i, line in enumerate(self.reward_lines(lambda names: self.wrap(names, self.small, 364))[:10]):
+        for i, line in enumerate(self.reward_lines(lambda names: self.wrap_most(names, self.small, 364, 3))):
             self.text(line, (512, 274 + i * 20), self.small)
         self.panel((60, 498, W - 120, 108))
         self.text(phrase("general.upgrades"), (84, 510), self.title, ui["gold"])
         taken = ", ".join(self.label(n, k) for n, k in run.owned.items() if k) or phrase("general.no_upgrades")
-        lines = self.wrap(taken, self.small, W - 168)
-        if len(lines) > 4:
-            lines = lines[:3] + [lines[3] + " ..."]
-        for i, line in enumerate(lines):
+        for i, line in enumerate(self.wrap_most(taken, self.small, W - 168, 4)):
             self.text(line, (84, 536 + i * 16), self.small)
         if self.unlocked_now:
             self.text("  ".join(self.unlocked_lines()), (W / 2, 624), self.body, ui["gold"], centred=True, shadow=True)

@@ -10,7 +10,7 @@
   "player_fire_delay": 0.6,
   "bomb_fuse": 6.0,
   "bomb_flash": 2.0,
-  "bomb_blast_radius": 72,
+  "bomb_blast_radius": 60,
   "bomb_place_distance": 72,
   "bomb_radius": 9,
   "bullets_explode_bombs": true,

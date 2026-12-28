@@ -4,16 +4,17 @@ Setup:  pip install -r requirements.txt   (pygame-ce also works)
 Run:    python main.py
 
 Screen:     F11 or Alt+Enter switches fullscreen, and the game remembers it. Retro pixel is sharpest at 960x720, 1920x1080, 2560x1440 and 3840x2160.
-Music:      M turns it on or off. There are three tunes: menus, combat and bosses.
+Music:      M turns it on or off. There are four tunes: menus, combat, bosses and victory.
 Options:    volumes, music, screen shake, fullscreen and plane controls, from the menu or while paused. They are kept in saves/options.json with the look,
             which then replaces "volume", "music_volume" and "fullscreen" in settings/settings.json.
-Menu:       New run picks a mode: tanks, planes or ships. You can also load or delete a saved run, look at Past Saves (lost runs), play the
+Menu:       New run picks a mode: tanks, planes or ships. You can also load or delete a saved run, look at Past Saves (lost or finished runs), play the
             tutorial, see the controls, or switch between the Retro and Toy looks at the top right
 Saving:     automatic at the start of each shop and whenever a level is won or a life is lost.
             Quitting during combat goes back to the last of these. Files are in saves/.
 Closing:    the X at the top right of every screen, which asks first. During combat, pause with ESC to see it. Closing in the
             shop also keeps anything you bought there.
 Flow:       map -> level preview -> shop -> combat -> rewards -> map
+            Beating the final boss at Position 12 makes the run a victory. You can finish it there, or later from the map, or carry on
             (the first level and replays skip the shop; losing a life goes back to that level's preview)
             The shop's Preview button shows the level again, then goes back to the same shop. Hover over your upgrades to see what they do
 Ships:      a third mode, unlocked by beating a boss from each category in one plane run, or with the
@@ -136,6 +137,8 @@ settings/
         start_delay: seconds the player's train waits at the start     blocked_seconds: how long a blocked train waits before going back
         max_bullets, unlock_button, about, words: as for ships
     achievements.json  names and descriptions
+        group: 1 is unlocked by Achievements, 2 and up by each More Achievements     gold: what it pays
+        limits (Speedrun): seconds, extra seconds for each Position
     font.json, sprites.json  pixel font and artwork
 
 python/

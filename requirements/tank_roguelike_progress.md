@@ -12,24 +12,23 @@ These percentages are judgements based on the code, the design documents and sim
 
 | Area                            | First review | Now    | Why                                                                                                                                                          |
 | ------------------------------- | ------------ | ------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Upgrades and builds             | 80–90%       | 85–90% | 100 upgrades, many of which combine well. Still the standout                                                                                                 |
+| Upgrades and builds             | 80–90%       | 85–90% | 97 upgrades, many of which combine well.  Still the standout                                                                                                 |
 | Core systems (map, Shop, saves) | 70–80%       | 80%    | All working. The map only offers fights, with no other kinds of stop                                                                                         |
 | Enemies                         | 35%          | 60%    | Sniper, Rusher, Heavy and Support each look and fight differently in all four modes, mixed with basic enemies. Later levels bring no new types               |
 | Level variety                   | 25%          | 75%    | Eight wall layouts, four themed paths with their own feature, colours and goal, and an arena for each final boss. Other bosses use ordinary levels           |
 | Bosses                          | 15%          | 65%    | Four bosses with their own attacks, and a stronger final version of each with set upgrades and an extra effect. None has phases                              |
-| Art, sound and feel             | 25%          | 40%    | Shake, debris, trails and three tunes. The art is still simple shapes, and the sounds are basic                                                              |
-| Reasons to come back            | 15%          | 60%    | A final boss to aim for, three modes to unlock, and permanent upgrades from Mastery in each mode. There are no harder difficulties yet                       |
+| Art, sound and feel             | 25%          | 40%    | Shake, debris, trails and four tunes. The art is still simple shapes, and the sounds are basic                                                              |
+| Reasons to come back            | 15%          | 65%    | A final boss to beat for a victory, three modes to unlock, and permanent upgrades from Mastery in each mode. There are no harder difficulties yet                       |
 | Teaching, options and controls  | 20%          | 65%    | Tutorial, controls page and options. No key rebinding or controller support                                                                                  |
 
 The overall figure isn't a plain average. Content, presentation and balance count for more, as they take most of the work in a finished game.
 
 ## What's missing, in order
 
-1. **Balance from real play.** The first upgrade check is in tank_roguelike_balance.md. There are now 100 upgrades, four modes and four themed paths, and automated checks can only show that they work, not that they are fair. Trains, the final boss and Ships have had the least testing. This matters more than any new feature.
-2. **More of an ending.** The final boss at Position 12 gives each run a goal, but beating it only shows a message before the map carries on. A proper victory screen, and showing it in Past Saves, would make it feel earned.
-3. **Other stops on the map.** Events, free repairs or risky trades would make choosing a route about more than its colour.
-4. **More to unlock.** Mastery now lets players build their own starting tank. Harder difficulty levels would balance that out, and give strong players a reason to replay each mode.
-5. **Presentation.** More detailed art, richer sounds and more music. This is the largest remaining job, and the hardest to do with code alone.
+1. **Balance from real play.** The first upgrade check is in tank_roguelike_balance.md. The complaints that human testing raised most are being worked through in tank_roguelike_balance_plan.md. There are now 97 upgrades, four modes and four themed paths, and automated checks can only show that they work, not that they are fair. Trains, the final boss and Ships have had the least testing. This matters more than any new feature.
+2. **Other stops on the map.** Events, free repairs or risky trades would make choosing a route about more than its colour.
+3. **More to unlock.** Mastery now lets players build their own starting tank. Harder difficulty levels would balance that out, and give strong players a reason to replay each mode.
+4. **Presentation.** More detailed art, richer sounds and more music. This is the largest remaining job, and the hardest to do with code alone.
 
 New upgrades and new modes are the two things it needs least at the moment. Each one adds to the balancing in point 1.
 
@@ -53,8 +52,8 @@ The rule used here: if a player can see, read or hear it, it's on the list. The 
 
 Nothing to do for these, unless you want to change them.
 
-- **Achievements:** all 12 names and descriptions are word for word from your original document
-- **Upgrades 1–49:** every name is yours, and 31 of the descriptions still have your wording
+- **Achievements:** all 12 names, and 10 of the descriptions, are word for word from your original document
+- **Upgrades 1–49:** every name is yours, and most of the descriptions still have your wording. Four of them have since been removed
 - **Names you asked for later:** Fire Bullet, Frost Bullet, Lightning Bullet and More Achievements
 - **Path colours:** Speed, Attack and Defence are the RGB values from your original GDD. Brown for Utility was your choice, but Claude picked the exact shade
 - **Ideas:** the Tanks, Planes and Ships modes, trains that speed up as they lose carriages, the final boss, what each path adds in tank mode, the four goals, and which actions make a sound in the original GDD
@@ -84,10 +83,11 @@ The game can't load picture or sound files yet. Everything is drawn from letters
 
 You can do nearly all of this now, with only a text editor.
 
-- [ ] `text.json`: about 285 pieces of wording on the menus, buttons, map, Shop, combat, results, tutorial and controls pages. The 16 under `problems` only appear in the terminal, when a settings file has a mistake
-- [ ] `upgrades.json`: names and descriptions of 47 of the 51 upgrades added since your document, and the descriptions of the other 4
-- [ ] `upgrades.json`: the 18 older descriptions that Claude reworded: Achievements, Tank Bubble, Temporary Wall, Tank Engineering, More Bombs, Big Bullet, Many Grand Bullets, Bouncy Big Bullets, Bouncy Bullets, Rubber Bullets, More Bullets, Splitting, Interesting, Free Re-rolls, Friendly, Bombertank, Longer Dash and Extra Life. Most only had a word changed to a number
+- [ ] `text.json`: about 290 pieces of wording on the menus, buttons, map, Shop, combat, results, tutorial and controls pages. The 16 under `problems` only appear in the terminal, when a settings file has a mistake
+- [ ] `upgrades.json`: names and descriptions of 48 of the 52 upgrades added since your document, and the descriptions of the other 4
+- [ ] `upgrades.json`: the 19 older descriptions that Claude reworded: Achievements, Short Fuse, Tank Bubble, Temporary Wall, Tank Engineering, More Bombs, Big Bullet, Many Grand Bullets, Bouncy Big Bullets, Bouncy Bullets, Rubber Bullets, More Bullets, Splitting, Interesting, Free Re-rolls, Friendly, Bombertank, Longer Dash and Extra Life. Most only had a word changed to a number
 - [ ] `upgrades.json`: the 9 upgrades with their own Ships version, under `ships`, and the 3 with a Trains version, under `trains`
+- [ ] `achievements.json`: the descriptions of Speedrun and Demolition Expert
 - [ ] `bosses.json`: 4 names and descriptions
 - [ ] `finals.json`: 4 names and effects
 - [ ] `enemies.json`: 4 names and descriptions
@@ -179,6 +179,7 @@ The simplest way is to sketch each screen on a 960 × 720 page, on paper or in a
 - [ ] Combat, with its top bar
 - [ ] Paused
 - [ ] Win, life lost and You Lose
+- [ ] Victory, with its confetti
 - [ ] Past Saves, and the details of one
 - [ ] Delete confirmation
 - [ ] Options
@@ -221,11 +222,12 @@ The simplest way is to sketch each screen on a 960 × 720 page, on paper or in a
 
 ### 9. Music
 
-Three looping tunes. You could write new notes in the lists at the top of `audio.py` now, or make them in a music program once the game can load files.
+Four looping tunes. You could write new notes in the lists at the top of `audio.py` now, or make them in a music program once the game can load files.
 
 - [ ] Menus, map and Shop (now 24 seconds long)
 - [ ] Combat (18 seconds)
 - [ ] Bosses (15 seconds)
+- [ ] Victory screen (8 seconds)
 
 ### 10. Designed levels
 
@@ -259,6 +261,8 @@ From then on, anything new that Claude adds should come with plain placeholder a
 | 27 December 2026 | 55%     | Separate Mastery for each mode, and a simpler start menu                                                            |
 | 28 December 2026 | 55–60%  | Four special types of enemy, which take enemies from 40% to 60%                                                     |
 | 28 December 2026 | 60%     | Trains mode, and a final boss with its own arena at Position 12                                                    |
+| 28 December 2026 | 60%     | A victory screen for beating the final boss, and victories in Past Saves                                            |
+| 28 December 2026 | 60%     | First balance changes from human testing: bombs, armor, re-rolls, Hold, achievements, the Heavy and the Ram |
 
 ## Updating this file
 

@@ -6,7 +6,7 @@ from collections import deque
 
 from . import SETTINGS, bosses, enemy_types, goals, layouts, terrain, trains
 from .modes import CRAFT, PLANES, SHIPS
-from .upgrades import ELEMENTS, limit, roll_enemy_upgrades
+from .upgrades import ACHIEVEMENT_BY_NAME, ELEMENTS, limit, roll_enemy_upgrades
 
 CFG = json.loads((SETTINGS / "settings.json").read_text())
 TILE = CFG["tank_size"] * 1.2          # wall tile size
@@ -351,7 +351,7 @@ class Tank:
         self.max_bombs = (total("bombertank") or 1) + total("more_bombs")
         self.blast = CFG["bomb_blast_radius"] * percent("bigger_bombs", 1, 2)
         self.bomb_size = CFG["bomb_radius"] * percent("bigger_bombs")
-        self.fuse = max(1.0, CFG["bomb_fuse"] - total("short_fuse") - total("shorter_fuse"))
+        self.fuse = max(1.0, CFG["bomb_fuse"] - total("short_fuse"))
         self.walls_left = 1 + total("tank_engineering") if n("temporary_wall", 0) else 0
         self.big_left = limit("big_bullet", 1, mode) + total("many_grand_bullets") if n("big_bullet", 0) else 0
         self.afterimage_ready = bool(n("afterimage", 0))     # only used without a Shift ability
@@ -616,7 +616,7 @@ class Combat:
         self.routes = 3                 # how many enemies may still choose somewhere to go this step
         self.start_gold = run.gold
         self.stats = {"lmb": 0, "rmb": 0, "wasd": False, "shots": 0, "hits": 0, "deflected": 0,
-                      "bank": False, "friendly": False, "close": False, "long": False, "scraps": 0.0, "bounty": 0}
+                      "bank": False, "friendly": False, "close": False, "long": False, "bombed": False, "scraps": 0.0, "bounty": 0}
         px, py = centre(level.player_cell)
         self.player = self.make_tank(px, py, run.owned, team=0, player=True)
         if self.player.layered:
@@ -767,17 +767,18 @@ class Combat:
 
     def achievements(self):
         s = self.stats
+        quick, more = ACHIEVEMENT_BY_NAME.get("speedrun", {}).get("limits", (0, 0))
         checks = {
             "sniper": s["lmb"] and s["shots"] and s["hits"] >= s["shots"],
             "main_fire_only": s["lmb"] and not s["rmb"],
             "alternate_fire_only": s["rmb"] and not s["lmb"],
             "passive": not s["lmb"] and not s["rmb"],
             "broken_down": not s["wasd"],
-            "speedrun": self.time < 10,
+            "speedrun": self.time < quick + more * self.level.position,
             "bank_shot_artist": s["bank"],
             "deflector": s["deflected"] >= 3,
             "friendly_enemy_fire": s["friendly"],
-            "demolition_expert": bool(self.level.grid.walls) and not self.grid.walls and not self.slides,
+            "demolition_expert": s["bombed"],
             "very_close_quarters": s["close"],
             "long_range": s["long"],
         }
@@ -1814,8 +1815,13 @@ class Combat:
         weak.sort(key=lambda c: math.dist(centre(c), (tank.x, tank.y)))
         return next((c for c in weak if first_hit(centre(c)) == c), None)
 
+    def unnoticed(self, bomb, tank):
+        """Hidden Bombs: the other side doesn't notice one until just before it goes off."""
+        return (bomb.owner.team != tank.team and not bomb.barrel and bool(bomb.owner.ups.get("hidden_bombs"))
+                and bomb.timer > limit("hidden_bombs"))
+
     def flee_path(self, tank, here):
-        near = [b for b in self.bombs if b.timer < math.inf and dist(tank, b) < b.blast + tank.r + TILE * 0.5]
+        near = [b for b in self.bombs if b.timer < math.inf and not self.unnoticed(b, tank) and dist(tank, b) < b.blast + tank.r + TILE * 0.5]
         if not near:
             return None
         return self.grid.search(here, lambda c: all(
@@ -2423,6 +2429,15 @@ class Combat:
                 s["close"] = s["close"] or dist(self.player, t) <= self.player.blast + t.r
                 s["long"] = s["long"] or dist(self.player, t) >= diagonal * CFG["long_range_percent"] / 100
             self.damage(t, owner, bomb=True)
+            if owner.player and t.team != 0 and not t.alive and not (t.decoy or t.post):
+                self.stats["bombed"] = True
+        # bullets. As with other bullets, nothing stops a Big Bullet
+        for b in self.bullets:
+            if b.alive and not b.big and math.hypot(b.x - bomb.x, b.y - bomb.y) <= bomb.blast + b.r and \
+                    self.grid.line_clear((bomb.x, bomb.y), (b.x, b.y)):
+                b.alive = False
+                self.events.append(("hit", b.x, b.y))
+        self.clear_bullets()
         # walls
         def reached(c):
             left, top = c[0] * TILE, c[1] * TILE
@@ -2433,8 +2448,8 @@ class Combat:
             self.set_off(c, owner, terrain.limit(self.barrel_kind, 2))
         everything = owner.ups.get("city_destruction")
         pushed = {s.cell for s in self.slides if s.kind == "wall"}
-        for c, city in list(self.grid.temp.items()):
-            if reached(c) and (everything or c not in pushed) and (city or everything or owner.ups.get("town_destruction")):
+        for c in list(self.grid.temp):
+            if reached(c) and (everything or c not in pushed):       # any bomb breaks temporary walls, City Builder's too
                 del self.grid.temp[c]
         if everything:
             self.grid.walls -= {c for c in self.grid.walls if reached(c)}

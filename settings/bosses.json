@@ -1,6 +1,6 @@
 [
   {"internal_name": "minelayer", "name": "Minelayer", "description": "Drops a mine every {1} seconds, with up to {2} at once. They go off when you get close, or when they are shot", "limits": [2.5, 6, 1, 0.9, 0.5]},
   {"internal_name": "mortar", "name": "Mortar", "description": "Lobs {1} shells over the walls every {2} seconds. Red circles show where they will land", "limits": [2, 4.5, 1.5, 1.1, 2]},
-  {"internal_name": "ram", "name": "Ram", "description": "Lines up, then charges and smashes any wall it hits. It is stunned for {1} seconds afterwards", "limits": [1.5, 0.8, 4, 4]},
+  {"internal_name": "ram", "name": "Ram", "description": "Lines up, then charges and smashes any wall it hits. It is stunned for {1} seconds afterwards", "limits": [1.2, 0.8, 4, 3]},
   {"internal_name": "mother_tank", "name": "Mother Tank", "description": "Each hit knocks a small tank loose, and {1} more appear when it is destroyed. It shrinks as it is hit", "limits": [2, 0.75]}
 ]

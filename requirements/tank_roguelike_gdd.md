@@ -99,6 +99,8 @@ Category colours are rgb values as such:
 
 A re-roll mechanic will be one of the basic upgrades, although once a slot has been bought it will not be re-rolled (so if the player picks the second slot in row 1, a re-roll will keep that slot as greyed out, effectively limiting the player to max 6 upgrades per Shop).
 
+The Shop also has a free **Hold** button, which keeps the rest of the Shop for the next one. It can be cancelled until the player leaves, and a Shop that was held can't be held again.
+
 If a player dies in Combat, they go straight to the preview of the level they lost, then to Combat, skipping the Map and Shop stages. They can't visit any other level until they beat it.
 
 ### 3.3.1 Combat - Basics
@@ -156,7 +158,7 @@ Some enemies are one of four special types, which move and shoot in their own wa
 
 - **Sniper** (from Position 2): keeps at least 5 tiles away. A red line shows its aim for 1 second, then it fires one bullet at 200% speed. The line stops following the player for the last 0.35 seconds, so they can dodge by changing direction
 - **Rusher** (from Position 2): 10% smaller and 45% faster. It heads straight for the player and only shoots within 4 tiles, but reloads faster
-- **Heavy** (from Position 3): 15% larger and 35% slower. A steel plate in front of its gun stops every bullet. Its gun turns slowly, so the player can get round the side, bounce a shot in from behind, or use bombs, which ignore the plate
+- **Heavy** (from Position 5): 15% larger and 45% slower. A steel plate in front of its gun stops every bullet. Its gun turns slowly, so the player can get round the side, bounce a shot in from behind, or use bombs, which ignore the plate
 - **Support** (from Position 4): stays near other enemies and rarely shoots. Every 5 seconds it gives one within 4 tiles a shield that stops one hit, up to 2 at once. Its shields vanish when it is destroyed, and it shoots normally once no other enemies are left
 
 How they are picked:
@@ -177,8 +179,7 @@ After each round the player gets coins to spend in the Shop. They get the sum of
 2. 1 gold per enemy tank
 3. 1 additional gold per enemy boss tank
 4. Any gold from upgrades
-5. 1 gold per achievement (the Achievements Basic upgrade unlocks 3 at random, and each More Achievements unlocks 3 more)
-    1. +1 gold for every 2 achievements achieved within the same round (shown in one _Achievements_ row)
+5. 1 to 3 gold per achievement, with harder ones paying more (shown in one _Achievements_ row). The Achievements Basic upgrade unlocks the first group of 3, and each More Achievements unlocks the next group
 
 If a player loses a round, they get no rewards and replaying the round starts from new (all enemy tanks return). If a player replays a round they have previously beaten, they can only get rewards from new achievements
 
@@ -207,7 +208,7 @@ Each boss level has one of these four bosses, picked at random when the level is
 - **Mortar:** lobs 2 shells over the walls every 4.5 seconds, one at the nearest of the player's tanks and one near it
     - Red circles show where they will land, 1.5 seconds before they do. Walls don't block them, but a shield does, and they can hurt other enemies
 - **Ram:** when it has a clear line to a target, it shows its path for 0.8 seconds, then charges at 4 times its speed
-    - It destroys what it hits, and smashes any wall in its way except the edges of the level. Either way it is then stunned for 1.5 seconds. A shield stops it
+    - It destroys what it hits, and smashes any wall in its way except the edges of the level. Either way it is then stunned for 1.2 seconds, and it can charge again 3 seconds after that. A shield stops it
 - **Mother Tank:** starts larger than other bosses and shrinks with every hit. Each hit knocks a small basic tank loose, and 2 more appear when it is destroyed
     - The small tanks must be destroyed to win but give no gold
 
@@ -226,7 +227,12 @@ Every level at Position 12 has a final boss, in every mode. It is one of the fou
 |Ram|Iron Ram|Each crash throws out 10 bullets in a ring|
 |Mother Tank|Grand Mother Tank|Calls in a small tank every 9 seconds, with up to 3 at once|
 
-A crown marks these levels on the map. The map carries on after them, so a run only ends when the player loses. Position 12 levels that were revealed before the final boss was added keep their normal boss.
+A crown marks these levels on the map. The first time a run beats one, it becomes a victory: a victory screen shows how the run went, what the level paid and anything it unlocked, with its own tune. From there the player can:
+
+- **Carry on:** the map continues as normal. If the run is lost later, it still counts as a victory
+- **Finish run:** ends the run, after asking, and moves it to Past Saves. The map has the same button from then on
+
+Beating another final boss in the same run shows the normal win screen. Position 12 levels that were revealed before the final boss was added keep their normal boss.
 
 A final boss's level also has one each of the Sniper, Rusher, Heavy and Support. This is the one exception to the 40% limit on special enemies, which other boss levels still follow. The final boss, its Position and the arena size can be changed in finals.json.
 
@@ -328,7 +334,7 @@ _New run_ is a large button across the start menu. It opens the _Choose your mod
 
 The row of buttons below it has:
 
-- **Past Saves:** the runs the player has lost
+- **Past Saves:** the runs the player has lost, or finished after beating a final boss
 - **Tutorial:** three small levels that teach moving and shooting, bombs, and fighting an enemy that shoots back, then a page about how a run works. Losing restarts that level, and nothing is saved
 - **Controls:** every control, including those unlocked by upgrades
 - **Mastery:** see 6.1
@@ -351,7 +357,7 @@ Mastery is earned in a run but kept between runs, so losing or deleting a run ne
 - **Spending:** the Mastery screen on the start menu sells upgrades for the player's starting tank, plane, ship or train. 1 Mastery is worth 1 gold, and each copy of a repeatable upgrade costs 1 more than the last, as in the Shop
 - **Two categories:** the player chooses how much of each category's Mastery to pay, with at least 1 of each. The list shows the split, such as 3 + 1, with each number underlined in its category's colour, and a bought upgrade says how much of each a refund gives back
 - **Refunds:** an upgrade can be refunded at any time for exactly the points that were paid for it, unless another one the player has requires it
-- **What can be bought:** any upgrade the player can use in that mode, except the Basic ones (Re-roll, Achievements and Barter), any that require those, and Hold. Basic upgrades have no category to pay from. An upgrade's requirements must be bought with Mastery first
+- **What can be bought:** any upgrade the player can use in that mode, except the Basic ones (Re-roll, Achievements and Barter) and any that require those. Basic upgrades have no category to pay from. An upgrade's requirements must be bought with Mastery first
 
 Every new run starts with the upgrades bought for its mode. In a run:
 
@@ -362,7 +368,7 @@ Every new run starts with the upgrades bought for its mode. In a run:
 
 ### 7. Sound
 
-Three simple tunes loop during the game: a calm one for the menus, map and Shop, one for combat, and a faster one for levels with a boss. M turns music on or off
+Four simple tunes loop during the game: a calm one for the menus, map and Shop, one for combat, a faster one for levels with a boss, and one for the victory screen. M turns music on or off
 
 Bullets make little explosions sounds when they fire or hit something Clicking items in the menus, map or shop make little click sounds Bombs make the same click sound when they're placed Bombs make larger explosion sounds when they explode Tanks make larger explosion sounds when they are destroyed Tanks make little track movement while they move
 
@@ -374,14 +380,17 @@ Every screen has an X at the top right that closes the game, after asking. In Co
 
 If a player loses, they are kicked out, the save is put into a _Past Saves_ menu and cannot be loaded in future. This is done before the _You Lose_ menu is displayed, so exiting that menu loses the round immediately
 
-The _Past Saves_ menu shows each lost save in a set of tiles, and clicking each tile opens information about:
+A run that has beaten a final boss can also be finished by the player, which moves it to _Past Saves_ in the same way.
 
-- All upgrades the player still had when they lost (not those sold or destroyed)
+The _Past Saves_ menu shows each of these in a set of tiles, with a crown, a gold border and _Victory_ on those that beat a final boss, and clicking each tile opens information about:
+
+- All upgrades the player still had at the end (not those sold or destroyed)
 - The number of levels the player defeated
 - The total gold earned by the player
 - The total number of enemy tanks the player defeated
 - The total number of boss tanks the player defeated
 - The highest Level Position the player defeated
+- Which final bosses the player defeated, if any
 
 Enemy and boss tanks are counted once per level, when it is first beaten. Tanks created by upgrades are not counted.
 
