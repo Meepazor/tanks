@@ -1,0 +1,19 @@
+{
+  "about": "Always moving, and faster with every carriage it loses",
+  "speed": 95,
+  "bullet_speed": 100,
+  "carriages": 2,
+  "enemy_carriages": 1,
+  "boss_carriages": 2,
+  "friendly_carriages": 1,
+  "faster_per_carriage_lost": 25,
+  "carriage_gap": 0.85,
+  "brake_speed": 45,
+  "start_delay": 1.5,
+  "blocked_seconds": 0.6,
+  "repair_cost": 1,
+  "max_bullets": 2,
+  "enemy_turn_degrees": 0,
+  "unlock_button": true,
+  "words": {"tank": "train"}
+}

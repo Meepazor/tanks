@@ -95,13 +95,38 @@ _shadows = {}
 GUN_COLOUR = BOTH["gun"]
 
 
-PARTS = {"tank": ("hull", "turret"), "plane": ("plane", "gun"), "ship": ("ship", "cannon")}      # body and gun
+PARTS = {"tank": ("hull", "turret"), "plane": ("plane", "gun"), "ship": ("ship", "cannon"),
+         "train": ("engine", "turret")}  # body and gun
 GUN_SPOTS = (-0.45, 0.45)                # where a ship's guns are along it, compared with a tank's size
 
 
 def parts_of(craft, kind=None):
     """The names of its body and gun sprites. Each special type of enemy has its own, or uses the normal ones."""
     return tuple(own if (own := f"{kind}_{part}") in SPRITES else part for part in PARTS[craft])
+
+
+def rails(combat, c, walls):
+    """The rails on a tile in the Trains mode: a line for each, as two points in tiles from its corner."""
+    lines = []
+    for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+        n = c[0] + dx, c[1] + dy
+        if combat.grid.inside(n) and n not in walls and n not in combat.terrain["water"]:
+            for side in (-0.19, 0.19):
+                a, b = (0.5 + dx * 0.19, 0.5 + dy * 0.19), (0.5 + dx * 0.5, 0.5 + dy * 0.5)
+                lines.append([(x + abs(dy) * side, y + abs(dx) * side) for x, y in (a, b)])
+    return lines
+
+
+def bridge_runs_across(combat, c):
+    """Does a bridge go left to right?"""
+    return all((c[0] + dx, c[1]) not in combat.terrain["water"] for dx in (-1, 1))
+
+
+def tunnel_colour(combat, c):
+    """The two ends of a tunnel have the same colour."""
+    colours = combat.looks["launchers"]["pairs"]
+    ends = sorted(min(a, b) for a, b in combat.tunnels.items() if a < b)
+    return colours[ends.index(min(c, combat.tunnels[c])) % len(colours)] if c in combat.tunnels else colours[0]
 
 
 def shadow_of(img):
@@ -252,7 +277,7 @@ def zigzag(start, end):
 
 def smoke(combat, tank):
     """Puffs from a ship that has been hit, as (x, y, radius, how faded from 0 to 1) in game units."""
-    if tank.hull < tank.full_hull:
+    if tank.hull < tank.full_hull and not tank.train:       # a train just gets shorter
         for i in range(4):
             part = (combat.time * 0.8 + i / 4) % 1
             yield tank.x + 9 * part + 2 * math.sin(i * 5), tank.y - 26 * part, 3 + 4 * part, part
@@ -475,6 +500,9 @@ class PixelStyle:
     def draw_tank(self, surf, tank):
         x, y = round(tank.x / self.U), round(tank.y / self.U)
         pixels = max(8, round(tank.size / self.U))
+        for cx, cy, angle in reversed(tank.cars):
+            img = tank_part("carriage", look_of(self.art, tank), max(7, round(pixels * 0.86)), angle)
+            surf.blit(img, (round(cx / self.U) - img.get_width() // 2, round(cy / self.U) - img.get_height() // 2))
         if tank.flight:                  # shadow on the ground, tank larger and above it
             pygame.draw.circle(surf, RETRO["jump_shadow"], (x, y), pixels // 2 - 1)
             y -= round(tank.height * 10)
@@ -516,6 +544,15 @@ class PixelStyle:
             w.fill(shade(look["colour"], 0.45), (x + 5, y + 5, 2, 2))
             w.fill(look["edge"], (x + 7, y + 7, 3, 3))
             return
+        if combat.trains:                # a fuel wagon
+            for px in (3, 10):
+                w.fill(COLOURS["o"], (x + px, y + 1, 3, 14))
+            w.fill(COLOURS["o"], (x, y + 3, 16, 10))
+            w.fill(look["colour"], (x + 1, y + 4, 14, 8))
+            w.fill(shade(look["colour"], 0.4), (x + 2, y + 5, 12, 2))
+            w.fill(look["edge"], (x + 6, y + 4, 4, 8))
+            w.fill(COLOURS["o"], (x + 7, y + 7, 2, 2))
+            return
         w.fill(COLOURS["o"], (x + 2, y + 1, 12, 14))
         w.fill(look["colour"], (x + 3, y + 2, 10, 12))
         w.fill(shade(look["colour"], 0.4), (x + 4, y + 2, 2, 12))
@@ -533,10 +570,16 @@ class PixelStyle:
             theme = terrain.theme_at(combat.themes, (x, y), combat.grid.w)
             surf.blit(themed_tile("floor", lane_floor(combat, (x, y), theme["floor"])), (x * 16, y * 16))
             dots(terrain.decal_at(theme, (x, y)), x, y, theme["decal_colour"])
+            if combat.trains and (x, y) in combat.terrain["bridges"]:
+                self.paint_bridge(surf, combat, (x, y))
             for kind in ("water",) if combat.ships else ("ice", "water"):        # ships can break ice
                 tiles, look = combat.terrain[kind], combat.looks[kind]
                 if (x, y) in tiles:
-                    self.paint_patch(surf, look, tiles, (x, y))
+                    shore = combat.terrain["bridges"] if combat.trains and kind == "water" else set()
+                    self.paint_patch(surf, look, tiles | shore, (x, y))
+                    if combat.trains and kind == "ice":      # an arrow, as it's faster
+                        dots([(6, 5), (7, 6), (8, 7), (8, 8), (7, 9), (6, 10)], x, y, look["edge"])
+                        continue
                     if combat.ships:
                         dots([(4, 5), (5, 4), (6, 5), (5, 6), (4, 6), (6, 6), (10, 10), (11, 9), (12, 10), (11, 11),
                               (10, 11), (12, 11)], x, y, look["plants"])
@@ -545,9 +588,17 @@ class PixelStyle:
                     else:
                         dots([(2, 5), (3, 4), (4, 4), (5, 5), (6, 5), (9, 11), (10, 10), (11, 10), (12, 11), (13, 11)],
                              x, y, shade(look["colour"], 0.4))
+            if combat.trains and (x, y) not in combat.terrain["water"] and (x, y) not in walls:
+                for a, b in rails(combat, (x, y), walls):
+                    pygame.draw.line(surf, shade(theme["floor"], -0.16), [round(v * 16) for v in (x + a[0], y + a[1])],
+                                     [min(round(v * 16), round(top * 16) + 15) for v, top in ((x + b[0], x), (y + b[1], y))])
             if (x, y) in combat.sky["clouds"]:
                 surf.blit(cloud_tile(open_sides(combat.sky["clouds"], (x, y))), (x * 16, y * 16))
-            if (x, y) in combat.terrain["launchers"] and not combat.ships:
+            if combat.trains and (x, y) in combat.terrain["launchers"]:
+                look = combat.looks["launchers"]
+                for inset, colour in ((0, COLOURS["o"]), (1, tunnel_colour(combat, (x, y))), (3, look["edge"]), (5, look["colour"])):
+                    surf.fill(colour, (x * 16 + inset, y * 16 + inset, 16 - inset * 2, 16 - inset * 2))
+            elif (x, y) in combat.terrain["launchers"] and not combat.ships:
                 look = terrain.KINDS["launchers"]
                 for inset, colour in ((1, COLOURS["o"]), (2, look["edge"]), (4, look["colour"]), (6, look["edge"])):
                     surf.fill(colour, (x * 16 + inset, y * 16 + inset, 16 - inset * 2, 16 - inset * 2))
@@ -557,6 +608,16 @@ class PixelStyle:
         for x, y in near:
             theme = terrain.theme_at(combat.themes, (x, y), combat.grid.w)
             surf.blit(themed_tile("wall", theme["wall"]), (x * 16, y * 16))
+
+    def paint_bridge(self, surf, combat, c):
+        """Planks over a tile of water."""
+        look, (x, y) = combat.looks["water"], c
+        self.paint_patch(surf, look, combat.terrain["water"] | combat.terrain["bridges"], c)
+        for i in range(0, 16, 4):
+            across = bridge_runs_across(combat, c)
+            for colour, start, long in ((look["bridge_edge"], 1, 14), (look["bridge"], 2, 12)):
+                rect = (x * 16 + i, y * 16 + start, 3, long) if across else (x * 16 + start, y * 16 + i, long, 3)
+                surf.fill(colour, rect)
 
     GLINTS = [(4 + i, 9 - i) for i in range(5)] + [(9 + i, 12 - i) for i in range(4)]
 
@@ -576,7 +637,7 @@ class PixelStyle:
                 w.fill(shade(look["edge"], 0.45), (x * 16 + px, y * 16 + py, 1, 1))
             for a, b in cracks((x, y)) if floe[0] else ():
                 pygame.draw.line(w, shade(look["edge"], -0.55), [round(v * 16) for v in a], [round(v * 16) for v in b])
-        for x, y in combat.grid.pools:
+        for x, y in combat.grid.pools if combat.ships else ():
             look = combat.looks["launchers"]
             for r, colour in ((8, shade(look["edge"], 0.3)), (6, look["edge"]), (2, shade(look["edge"], -0.5))):
                 pygame.draw.circle(w, colour, (x * 16 + 8, y * 16 + 8), r)
@@ -647,6 +708,12 @@ class PixelStyle:
         for tank in combat.tanks:
             for x, y in charge_path(combat, tank):
                 block_at(SHELL_COLOUR, x, y, 2)
+        for x, y, r, left, _ in combat.fires:
+            for i in range(12):
+                a, far = i * 2.4 + int(combat.time * 6) * 0.7, r * (i + 1) / 13
+                block_at(BOTH["fire"] if i % 3 else RETRO["blast_inside"], x + math.cos(a) * far, y + math.sin(a) * far,
+                         4 if left > 0.6 else 2)
+            pixel_ring(w, BOTH["fire"], x / U, y / U, r / U, gap=3)
         for shell in combat.shells:      # closing in on where it will land
             pixel_ring(w, SHELL_COLOUR, shell.x / U, shell.y / U, shell.radius / U, gap=1)
             pixel_ring(w, SHELL_COLOUR, shell.x / U, shell.y / U, shell.radius / U * (1 - shell.part), gap=2)

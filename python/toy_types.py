@@ -240,5 +240,44 @@ def heavy_cannon(e, look, body, dark, high):
     e.disc(STEEL, 70, 72, 14)
 
 
+# ---- trains (they use the tanks' turrets) ----
+def wheels(e, look, y):
+    for top in (72 - y, 72 + y - 14):
+        for x in (32, 62, 92):
+            e.box(look["track_light"], x, top, 24, 14, 5)
+
+
+def sniper_engine(e, look, body, dark, high):
+    wheels(e, look, 38)
+    e.box(dark, 8, 44, 130, 56, 22)      # long and slim
+    e.rect(body, 12, 48, 122, 42, 18)
+    e.rect(high, 24, 53, 92, 6, 3)
+
+
+def rusher_engine(e, look, body, dark, high):
+    wheels(e, look, 50)
+    nose = [(10, 26), (56, 30), (142, 72)]
+    e.shape(INK, nose)
+    e.shape(dark, nose, 5)
+    e.shape(body, nose, 9)
+    e.rect(WHITE, 24, 69, 96, 6, 3)
+
+
+def heavy_engine(e, look, body, dark, high):
+    wheels(e, look, 60)
+    e.box(dark, 10, 24, 106, 96, 8)
+    e.rect(body, 14, 28, 98, 80, 6)
+    e.box(STEEL, 116, 18, 22, 108, 6)    # a plough
+    for y in (36, 108):
+        e.disc(STEEL, 26, y, 5)
+
+
+def support_engine(e, look, body, dark, high):
+    wheels(e, look, 50)
+    e.box(dark, 12, 30, 122, 84, 40)
+    e.rect(body, 16, 34, 114, 68, 34)
+    e.rect(high, 30, 40, 84, 9, 4)
+
+
 PAINTERS = {name: paint for name, paint in list(globals().items())
             if name.split("_")[0] in ("sniper", "rusher", "heavy", "support") and callable(paint)}

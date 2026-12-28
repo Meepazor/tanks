@@ -1,0 +1,28 @@
+{
+  "read_me": "The final boss. In names, descriptions and so on, {1} and {2} are the numbers in that boss's limits. The upgrades are the ones in upgrades.json, by internal name, with how many of each.",
+  "enabled": true,
+  "position": 12,
+  "bigger_percent": 50,
+  "bosses": {
+    "minelayer": {
+      "name": "Mine King", "effect": "Its mines creep towards you when you are within {2} tiles", "limits": [26, 4],
+      "upgrades": {"tank_armor": 3, "faster_tank": 2, "more_bullets": 2, "quick_reload": 3, "faster_shots": 2, "bouncy_bullets": 1,
+                   "frost_bullet": 1, "deep_freeze": 1, "lingering_frost": 2, "friendly_bomb_immunity": 1}
+    },
+    "mortar": {
+      "name": "Siege Mortar", "effect": "Its shells leave fire behind for {1} seconds", "limits": [3, 0.7],
+      "upgrades": {"tank_armor": 3, "more_bullets": 3, "quick_reload": 3, "faster_shots": 3, "bouncy_bullets": 2, "bank_shots": 1,
+                   "front_shield": 1}
+    },
+    "ram": {
+      "name": "Iron Ram", "effect": "Each crash throws out {1} bullets in a ring", "limits": [10],
+      "upgrades": {"tank_armor": 4, "faster_tank": 3, "more_bullets": 2, "quick_reload": 2, "fire_bullet": 1, "melting_point": 1,
+                   "burn_through": 1, "momentum": 1, "slipstream": 1}
+    },
+    "mother_tank": {
+      "name": "Grand Mother Tank", "effect": "Calls in a small tank every {1} seconds, with up to {2} at once", "limits": [9, 3],
+      "upgrades": {"tank_armor": 3, "more_bullets": 3, "quick_reload": 3, "faster_shots": 1, "lightning_bullet": 1, "longer_arcs": 2,
+                   "friendly_fire_immunity": 1}
+    }
+  }
+}

@@ -55,6 +55,9 @@ class Effects:
             d[6] -= dt
         self.debris = [d for d in self.debris if d[6] > 0]
         for t in combat.tanks:
+            if t.train and t.moving and not t.away:
+                self.puff(t)
+                continue
             if t.away or t.plane or not t.moving or len(self.tracks) >= EFFECTS["tracks"]["most"]:
                 continue
             last = self.driven.get(t)
@@ -64,6 +67,15 @@ class Effects:
             if last is None or math.dist(last, (t.x, t.y)) >= EFFECTS["tracks"]["gap"]:
                 self.driven[t] = t.x, t.y
                 self.tracks.append((t.x, t.y, t.heading, t.r * 0.72))
+
+    def puff(self, train):
+        """Steam from the funnel."""
+        rules, last = EFFECTS["steam"], self.driven.get(train)
+        if last is None or math.dist(last, (train.x, train.y)) >= rules["gap"]:
+            self.driven[train] = train.x, train.y
+            x, y = train.x + math.cos(train.heading) * train.r * 0.8, train.y + math.sin(train.heading) * train.r * 0.8
+            self.debris.append([x, y, random.uniform(-12, 12), random.uniform(-30, -14), rules["size"], rules["colour"],
+                                rules["seconds"], rules["seconds"]])
 
     def leave_wake(self, ship, last):
         """Foam that spreads out from the stern and fades."""

@@ -5,6 +5,7 @@ import xml.etree.ElementTree as ET
 from datetime import datetime
 
 from . import GAME
+from .bosses import kind_for
 from .core import CFG, Grid, Level
 from .enemy_types import BY_NAME as TYPES_BY_NAME, CONFIG as ENEMY_TYPES
 from .goals import BY_KIND as GOALS_BY_KIND
@@ -35,12 +36,12 @@ class Save:
 
 
 class PastSave:
-    """What is remembered about a lost run."""
+    """What is remembered about a run that was lost, or finished after beating a final boss."""
 
-    def __init__(self, name, started, levels, gold, tanks, bosses, highest, upgrades, mode="T"):
+    def __init__(self, name, started, levels, gold, tanks, bosses, highest, upgrades, mode="T", finals=()):
         self.name, self.started, self.levels, self.gold = name, started, levels, gold
         self.tanks, self.bosses, self.highest, self.upgrades = tanks, bosses, highest, upgrades
-        self.mode = mode
+        self.mode, self.finals = mode, finals       # finals: the kinds of final boss beaten. Any makes it a victory
 
 
 # ---- files ----
@@ -266,6 +267,8 @@ def read_map(e, mode):
 def write_level(parent, level):
     e = ET.SubElement(parent, "level", key=repr(level.key), width=str(level.grid.w), height=str(level.grid.h),
                       player=cell_text(level.player_cell), walls=" ".join(map(cell_text, sorted(level.grid.walls))))
+    if level.final:
+        e.set("final", "1")
     if level.goal:
         e.set("goal", level.goal)
     if level.post:
@@ -285,6 +288,7 @@ def read_level(e, node, mode="T"):
     level.grid = Grid(int(e.get("width")), int(e.get("height")))
     level.grid.walls = {cell_from(c) for c in e.get("walls").split()}
     level.player_cell = cell_from(e.get("player"))
+    level.final = e.get("final") == "1"      # missing from saves made before there was one
     level.goal = e.get("goal")            # missing when every enemy must be destroyed, and from older saves
     level.spared = int(e.get("spared", "0"))
     if level.goal and level.goal not in GOALS_BY_KIND:
@@ -306,15 +310,18 @@ def read_level(e, node, mode="T"):
     return level
 
 
-# ---- lost runs ----
+# ---- finished runs ----
 def retire(s):
-    """Turn a lost run into a Past Save. It can no longer be loaded."""
+    """Turn a lost or finished run into a Past Save. It can no longer be loaded."""
     levels, tanks, bosses, highest = s.map.totals()
     root = ET.Element("past_save", version=str(VERSION), started=s.started.isoformat(timespec="seconds"),
                       levels=str(levels), gold=repr(s.run.total_gold), tanks=str(tanks), bosses=str(bosses),
                       mode=s.run.mode)
     if highest is not None:
         root.set("highest", str(highest))
+    finals = dict.fromkeys(kind_for(n.level) for n in s.map.finals_beaten())       # each kind once
+    if finals:
+        root.set("finals", " ".join(finals))
     add_upgrades(root, s.run.owned)
     write(past_folder(), s.name, root)
     delete(s.name)
@@ -326,6 +333,7 @@ def load_past(name):
         highest = root.get("highest")
         return PastSave(name, datetime.fromisoformat(root.get("started")), int(root.get("levels")),
                         float(root.get("gold")), int(root.get("tanks")), int(root.get("bosses")),
-                        None if highest is None else int(highest), read_upgrades(root, known_only=False), read_mode(root))
+                        None if highest is None else int(highest), read_upgrades(root, known_only=False), read_mode(root),
+                        root.get("finals", "").split())
     except DAMAGED as error:
         raise SaveError(str(error)) from error

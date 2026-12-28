@@ -5,7 +5,7 @@ import random
 import re
 
 from . import SETTINGS
-from .modes import MODES, SHIPS
+from .modes import CRAFT, MODES
 from .wording import phrase
 
 FILE = "settings/upgrades.json"
@@ -40,13 +40,13 @@ LIMITS_NEEDED = dict.fromkeys("""
 
 
 def for_mode(u, mode):
-    """An upgrade with anything that is different in the Ships mode, from its "ships" in upgrades.json."""
-    return u | u["ships"] if mode == "S" and "ships" in u else u
+    """An upgrade with anything that is different in the Ships or Trains mode, from its "ships" or "trains" in upgrades.json."""
+    return u | u.get({"S": "ships", "R": "trains"}.get(mode), {})
 
 
 def check_limits():
     """Say what is wrong with upgrades.json at once, rather than stopping in the middle of a run."""
-    for u in UPGRADES + [for_mode(u, "S") for u in UPGRADES if "ships" in u]:
+    for u in UPGRADES + [for_mode(u, mode) for u in UPGRADES for mode in "SR"]:
         limits = u.get("limits", [])
         shown = [int(n) for n in re.findall(r"{(\d+)}", u["description"])]
         needed = max([LIMITS_NEEDED.get(u["internal_name"], 0), *shown])
@@ -173,8 +173,8 @@ class Run:
         self.free_rerolls = 0
         self.lost_armor = self.lost_friendlies = 0       # copies destroyed in combat and not restored
         self.scouted = 0               # Scout re-rolls used since the last new level was beaten
-        self.mode = "T"                # tanks, "P" for planes or "S" for ships
-        self.hull_lost = 0.0           # hits a ship has taken and not repaired
+        self.mode = "T"                # tanks, "P" for planes, "S" for ships or "R" for trains
+        self.hull_lost = 0.0           # hits a ship has taken, or carriages a train has lost, and not repaired
         self.rmb = "bomb"
         self.element = None            # "fire", "frost" or "lightning", once one is owned
         self.shift = None              # one of SHIFT_UPGRADES, once one is owned
@@ -315,14 +315,19 @@ class Run:
             self.add_friendly()
         return True
 
+    @property
+    def repair_cost(self):
+        """What a ship's hit or a train's carriage costs to get back."""
+        return CRAFT.get(self.mode, {}).get("repair_cost", 0)
+
     def can_repair(self):
-        return self.hull_lost > 0 and self.gold >= SHIPS["repair_cost"]
+        return self.hull_lost > 0 and self.gold >= self.repair_cost
 
     def repair(self):
-        """Ships only: get one hit back."""
+        """Ships and trains: get one hit or carriage back."""
         if not self.can_repair():
             return False
-        self.gold -= SHIPS["repair_cost"]
+        self.gold -= self.repair_cost
         self.hull_lost = max(0.0, self.hull_lost - 1)
         return True
 

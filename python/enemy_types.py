@@ -40,13 +40,17 @@ def limit(name, number=1):
     return BY_NAME[name]["limits"][number - 1]
 
 
-def choose(key, position, count):
+def choose(key, position, count, every=False):
     """Which of a level's enemies are special: {enemy number: type}. The rest are basic.
-    It has its own random numbers, so switching types off changes nothing else about a level."""
+    It has its own random numbers, so switching types off changes nothing else about a level.
+    `every` is for a level that must have one of each, as with the final boss."""
     if not CONFIG["enabled"]:
         return {}
     rng, chosen = random.Random(f"types {key!r}"), {}
     normal = range(1 if core.has_boss(position) else 0, count)
+    if every:
+        names = [t["internal_name"] for t in TYPES]
+        return dict(zip(rng.sample(normal, len(names)), names))
     room = int(count * CONFIG["most_percent"] / 100 + 1e-9)
     for number in rng.sample(normal, max(0, min(room, len(normal)))):
         names = list(chosen.values())

@@ -63,14 +63,14 @@ settings/
         menus: text, warnings and Shop cards     both: used by both looks     retro, toy: that look only
     tanks.json         colours and shapes. category_colours are the four paths' colours on the map, Shop and Mastery screens
     upgrades.json      every upgrade: cost, category, modes, requirements, enemy_weight, limits
-        modes: which modes it is in: "T" for tanks, "P" for planes, "S" for ships, or several, as in "TPS". "" turns it off
+        modes: which modes it is in: "T" for tanks, "P" for planes, "S" for ships, "R" for trains, or several, as in "TPSR". "" turns it off
         enemy_cost: what enemies pay for it, if that is different from its cost
         not_for: enemy types it doesn't suit, as in ["heavy", "sniper"]. Levels with one of them never pick it for enemies
-        ships: a different name, description or limits for the Ships mode
+        ships, trains: a different name, description or limits for that mode
         limits: the numbers it uses. {1} in a description shows the first, {2} the second
     enemies.json       the special types of enemy. Changes to the first three lines only affect levels revealed afterwards
         enabled: false makes every enemy basic, including in levels already revealed
-        most_percent: the most enemies in a level that can have a type, rounded down
+        most_percent: the most enemies in a level that can have a type, rounded down. The final boss's level has one of each instead
         chance: how likely each of those places is to be used, as a %
         from: the first Position     weight: how common it is next to the others     most: the most in one level
         size, speed, bullet_speed, turret_turn (how fast its gun turns): % of a basic enemy's
@@ -84,6 +84,13 @@ settings/
         ram: seconds stunned, seconds of warning, speed (times normal), seconds between charges
         mother_tank: tanks released at the end, their size (times normal)
         boss_extra_hits in settings.json: hits a boss takes on top of the usual one
+    finals.json        the final boss, one for each kind of boss
+        enabled: false makes them normal bosses     position: where they appear     bigger_percent: extra floor in their arena
+        upgrades: by internal_name, with how many of each. Any that aren't for a mode are left out there
+        limits: minelayer - how fast mines creep (a tile is 48), from how many tiles     mortar - seconds of fire, its size (times the blast)
+                ram - bullets in the ring     mother_tank - seconds between calls, most small tanks at once
+        The first three lines and upgrades only affect levels revealed afterwards
+    arenas.txt         the final boss's arenas, drawn in text. The rules for changing them are at the top of the file
     terrain.json       what each path adds to its levels, and its colours (S speed, D defence, A attack, U utility)
         share: how much of the open floor it covers, plus share_per_position for each Position, up to most_share
         merged_share: how much of that is used when a level has two paths
@@ -98,6 +105,8 @@ settings/
         ships: what the feature becomes in the Ships mode
             limits: floes (ice) - pushes to break it, seconds between pushes     sea_mines - as for barrels
                     whirlpools - seconds spinning, most tiles thrown, speed thrown at
+        trains: the same for the Trains mode
+            limits: boost_rails (ice) - % faster     fuel_wagons - as for barrels     pairs: the colours of linked tunnels
         colour, edge: the feature itself
         theme: floor, wall and border colours, tint (how much the background changes, 0 to 1),
                and decal, a small floor pattern drawn with x, with its colour and chance per tile
@@ -105,6 +114,7 @@ settings/
         shake: strength for each event, the most allowed, and how long the strongest takes to settle
         pause: seconds the game holds still     debris: pieces for each event, their speed, size and life
         wake: the foam behind ships - distance between puffs, their size, how long they last and colour
+        steam: the same for trains
         tracks: distance between marks, how dark they are, and the most kept per fight (0 for none)
     planes.json        the Planes mode
         speed, bullet_speed: % of a tank's
@@ -118,6 +128,13 @@ settings/
         repair_cost: gold for each hit in the Shop     max_bullets: use an even number, as each shot is two
         turn_degrees, enemy_turn_degrees: how fast ships turn, each second
         mines_explode_on_touch: false makes ships stop at sea mines instead     unlock_button, about, words: as for planes
+    trains.json        the Trains mode
+        speed, bullet_speed: % of a tank's     carriages, enemy_carriages, boss_carriages: how many each starts with
+        friendly_carriages: the same for trains from the Friendly upgrade, on either side
+        faster_per_carriage_lost: % faster for each     repair_cost: gold for each carriage in the Shop
+        carriage_gap: tiles between carriages     brake_speed: % of normal speed while braking
+        start_delay: seconds the player's train waits at the start     blocked_seconds: how long a blocked train waits before going back
+        max_bullets, unlock_button, about, words: as for ships
     achievements.json  names and descriptions
     font.json, sprites.json  pixel font and artwork
 
@@ -126,10 +143,11 @@ python/
     levelmap.py  the branching level map    saves.py  save files and Past Saves
     gfx.py       retro pixel look       toy.py       toy box look (chosen on the menu)
     canvas.py    fits the screens to the window's size
-    modes.py     the Planes and Ships modes' settings, words and unlocks    mastery.py  points kept between runs
+    modes.py     the other modes' settings, words and unlocks    mastery.py  points kept between runs
     goals.py     level goals other than destroying every enemy
     enemy_types.py  the Sniper, Rusher, Heavy and Support     toy_types.py  their toy box look
-    layouts.py   reads the wall layouts and builds levels from them
+    trains.py    how trains move and their carriages
+    layouts.py   reads the wall layouts and arenas, and builds levels from them
     terrain.py   places ice, water, barrels and jump pads
     effects.py   shake, debris and tracks   ground.py    draws the floor and keeps it
     bosses.py    the bosses' special moves  tutorial.py  the tutorial's levels

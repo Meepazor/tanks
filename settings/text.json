@@ -15,8 +15,8 @@
     "none": "none",
     "paths": {"S": "Speed", "A": "Attack", "D": "Defence", "U": "Utility"},
     "basic": "Basic",
-    "modes": {"T": "Tanks", "P": "Planes", "S": "Ships"},
-    "crafts": {"T": "tank", "P": "plane", "S": "ship"},
+    "modes": {"T": "Tanks", "P": "Planes", "S": "Ships", "R": "Trains"},
+    "crafts": {"T": "tank", "P": "plane", "S": "ship", "R": "train"},
     "upgrades": "Upgrades",
     "achievements": "Achievements",
     "back": "Back",
@@ -40,7 +40,7 @@
   "choose": {
     "title": "Choose your mode",
     "about_tanks": "The place to start. Drive in any direction, and aim anywhere",
-    "mastery_upgrades": "Mastery upgrades: {count}",
+    "mastery_upgrades": "Upgrades: {count}",
     "click_or_press": "Click or press {key}",
     "unlock_now": "Unlock Now",
     "locked": "Locked"
@@ -48,6 +48,7 @@
   "unlock": {
     "how": "Beat a boss from every path in one {craft} run",
     "secret_craft": "???",
+    "final_how": "Beat the final boss at Position {position} in any mode",
     "hint": "{how} to unlock something",
     "bosses_beaten": "Bosses beaten in this run: {paths}",
     "none_yet": "none yet",
@@ -55,7 +56,9 @@
     "try_it": "Choose 'New Run' on the menu to try them"
   },
   "past": {
-    "empty": "Runs you lose are kept here",
+    "empty": "Runs you lose or finish are kept here",
+    "victory": "Victory",
+    "victory_in": "Victory - {mode}",
     "highest": "Highest Position: {position}",
     "unreadable": "Cannot be read",
     "no_upgrades": "None",
@@ -64,7 +67,8 @@
       "gold": "Total Gold Earned",
       "tanks": "Enemy Tanks Defeated",
       "bosses": "Boss Tanks Defeated",
-      "highest": "Highest Position Beaten"
+      "highest": "Highest Position Beaten",
+      "finals": "Final Boss Beaten"
     }
   },
   "delete": {
@@ -103,6 +107,13 @@
       "shift": ["Dash, Jump, Grapple, Tunnel or Afterimage", "Shift"],
       "push": ["Push a wall (Bulldozer)", "Move into it"],
       "pause": ["Pause", "ESC"]
+    },
+    "combat_in_trains": {
+      "shift": ["Dash, Underground or Afterimage", "Shift"]
+    },
+    "trains": {
+      "turn": ["Turn at the next tile", "W A S D"],
+      "brake": ["Brake", "Hold the opposite way"]
     },
     "combat_in_ships": {
       "shift": ["Dash, Dive or Afterimage", "Shift"],
@@ -189,6 +200,8 @@
     "position": "Position {position}",
     "boss": "Position {position} - Boss",
     "named_boss": "Position {position} - Boss: {name}",
+    "final": "Position {position} - Final Boss",
+    "named_final": "Position {position} - Final Boss: {name}",
     "locked": "Locked: beat the other level leading here",
     "enemies": "{count} enemy tanks",
     "types": "Including {types}",
@@ -215,6 +228,7 @@
     "friendly_tank": "Friendly tank",
     "extra_tank": "Extra enemy tank",
     "about_boss": "Boss: takes {hits} hits, plus any armor. {attack}",
+    "about_final": "Final boss. {effect}.",
     "earned_here": "{name} - earned here"
   },
   "shop": {
@@ -228,9 +242,9 @@
     "held": "Shop held",
     "sell": "(sell {gold}G)",
     "repair": "Fix {name} {cost}G x{lost}",
-    "repair_names": {"armor": "armor", "friendly": "friendly", "hull": "hull"},
+    "repair_names": {"armor": "armor", "friendly": "friendly", "hull": "hull", "carriage": "carriage"},
     "repair_short": "{name} {cost}G x{lost}",
-    "repair_short_names": {"armor": "Armor", "friendly": "Ally", "hull": "Hull"},
+    "repair_short_names": {"armor": "Armor", "friendly": "Ally", "hull": "Hull", "carriage": "Car"},
     "reroll": "Re-roll {cost}G",
     "rmb_choices": {"bomb": "Bomb", "wall": "Wall", "big": "Big bullet", "decoy": "Decoy", "portal": "Portals"},
     "choices": {"rmb": "RMB", "shift": "Shift", "element": "Bullet"},
@@ -240,6 +254,7 @@
     "boss_hits": "{name}: {hits} hits",
     "boss_one_hit": "{name}: 1 hit",
     "hull": "Hull: {left} of {full}",
+    "carriages": "Carriages: {left} of {full}",
     "rmb": "RMB: {action}",
     "rmb_actions": {
       "bomb": "bomb",
@@ -284,6 +299,8 @@
   },
   "won": {
     "title": "Level cleared",
+    "final_title": "Final boss beaten!",
+    "final": "The map goes on if you want to",
     "rewards": {"level": "Level cleared", "tanks": "Enemy tanks", "bosses": "Boss bonus", "upgrades": "Upgrades", "achievements": "Achievements"},
     "reward": "{name}: {gold}",
     "no_rewards": "No new rewards",
@@ -292,15 +309,36 @@
     "revealed": "Levels revealed: {count}",
     "keys": "Enter: map"
   },
+  "victory": {
+    "title": "Victory!",
+    "beaten": "You beat the {name}",
+    "run": "This run",
+    "rewards": "Rewards",
+    "facts": {
+      "levels": "Levels beaten",
+      "gold": "Total gold earned",
+      "tanks": "Enemy tanks defeated",
+      "bosses": "Boss tanks defeated",
+      "lives": "Lives left"
+    },
+    "carry_on": "Carry on",
+    "finish": "Finish run",
+    "question": "Finish this run?",
+    "kept": "It will be kept in Past Saves as a victory",
+    "no_return": "You can't carry on with it afterwards"
+  },
   "over": {
     "title": "You lose",
+    "victory": "But you beat the final boss!",
     "keys": "Enter: menu"
   },
   "problems": {
     "upgrade_limits": "{file}: {name} needs {needed} limits, numbered from 1",
-    "upgrade_modes": "{file}: the modes of {name} can only be T (tanks), P (planes) and S (ships)",
+    "upgrade_modes": "{file}: the modes of {name} can only be T (tanks), P (planes), S (ships) and R (trains)",
     "colour": "{file}: {name} needs three whole numbers from 0 to 255",
     "enemy_type": "{file}: {name} is not a type of enemy. They are {known}",
+    "final_upgrade": "{file}: {name} has an unknown upgrade, {upgrade}",
+    "no_arena": "{file}: there is no arena called {name}",
     "layout_rows": "needs {needed} rows, but has {rows}",
     "layout_width": "row {row} needs {needed} characters, but has {width}",
     "layout_corners": "the four tiles that are one in from each corner must be clear",

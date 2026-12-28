@@ -2,7 +2,7 @@
 import math
 import random
 
-from .core import CFG, Level, has_boss
+from .core import CFG, Level, has_boss, is_final
 from .upgrades import CATEGORIES
 
 SMALLEST_RING = 4
@@ -22,6 +22,11 @@ class Node:
     @property
     def boss(self):
         return has_boss(self.position)
+
+    @property
+    def final(self):
+        """The final boss. A level revealed before there was one keeps its normal boss."""
+        return self.level.final if self.level else is_final(self.position)
 
 
 class LevelMap:
@@ -126,6 +131,10 @@ class LevelMap:
         return (len(beaten), sum(len(n.level.enemies) - n.level.spared for n in beaten),
                 sum(boss for n in beaten for _, _, boss, _ in n.level.enemies),
                 max((n.position for n in beaten), default=None))
+
+    def finals_beaten(self):
+        """The final boss levels that have been beaten. Any at all makes the run a victory."""
+        return [n for n in self.nodes if n.beaten and n.final]
 
     def boss_categories(self):
         """The categories of every boss level that has been beaten."""

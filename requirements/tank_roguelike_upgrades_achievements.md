@@ -144,16 +144,19 @@ Below is a table of the possible upgrades:
 - no E or F = Can be got by either
 - R = Repeatable (can be acquired more than once)
 
-Each upgrade also has _modes_ in upgrades.json, written like its category: T = tanks, P = planes and S = ships. Every upgrade is in all three modes ("TPS") except:
+Each upgrade also has _modes_ in upgrades.json, written like its category: T = tanks, P = planes, S = ships and R = trains. Every upgrade is in all four modes ("TPSR") except:
 
 - Oil Trail and Bulldozer (T)
-- Tunnel (TS), as planes don't go underground
+- Tunnel and Extra Shovels (TSR), as planes don't go underground
+- Drift (TPS), as trains only ever make sharp turns
 - Jump, Extra Springs, Heavy Landing, Grapple and Extra Fuel (TP)
 
 An upgrade can also have a "ships" part in upgrades.json, which replaces its name, description or limits in the Ships mode:
 
 - Tunnel is Dive, Extra Shovels is Extra Oxygen and Earthquake is Tidal Wave
 - More Bullets, Bullet Hell, Big Bullet, Many Grand Bullets, Salvage and Armed Decoy have double the bullets, one for each gun
+
+It can have a "trains" part in the same way. Tunnel is Underground, and the descriptions of Wrap Around and Extra Shovels are different.
 
 An upgrade never appears in the Shop, or on enemies, in a mode it isn't for. Setting its modes to "" turns it off completely. If its modes are changed, saved runs in a mode it is no longer for lose it when they are loaded and the player gets its starting cost back.
 

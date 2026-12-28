@@ -35,6 +35,13 @@
       "limits": [2, 0.4],
       "colour": [236, 250, 255], "edge": [150, 206, 232]
     },
+    "trains": {
+      "kind": "boost_rails",
+      "name": "Boost rails",
+      "description": "Any train on them moves {1}% faster",
+      "limits": [40],
+      "colour": [70, 176, 214], "edge": [250, 236, 120]
+    },
     "theme": {
       "floor": [168, 206, 220], "wall": [20, 122, 156], "border": [14, 226, 237], "tint": 0.22,
       "decal": ["..x..", "x.x.x", ".xxx.", "x.x.x", "..x.."], "decal_colour": [214, 238, 246], "decal_chance": 0.14
@@ -66,6 +73,13 @@
       "limits": [],
       "colour": [236, 214, 156], "edge": [184, 154, 98], "plants": [86, 158, 74]
     },
+    "trains": {
+      "kind": "river",
+      "name": "Water",
+      "description": "Trains can only cross it on a bridge, but bullets fly over it",
+      "limits": [],
+      "bridge": [150, 104, 62], "bridge_edge": [92, 60, 34]
+    },
     "theme": {
       "floor": [160, 196, 128], "wall": [44, 104, 62], "border": [28, 230, 91], "tint": 0.2,
       "decal": ["x...x", ".x.x.", ".x.x."], "decal_colour": [106, 158, 82], "decal_chance": 0.3
@@ -87,6 +101,13 @@
       "limits": [1.6, 0.12],
       "colour": [66, 68, 84], "edge": [255, 90, 70]
     },
+    "trains": {
+      "kind": "fuel_wagons",
+      "name": "Fuel wagon",
+      "description": "Explodes when it's hit, hitting trains within {1} tiles and setting off other wagons",
+      "limits": [1.8, 0.12],
+      "colour": [214, 58, 44], "edge": [255, 220, 80]
+    },
     "theme": {
       "floor": [206, 142, 124], "wall": [132, 28, 34], "border": [242, 5, 13], "tint": 0.2,
       "decal": ["x....", ".xx..", "...x.", "..x.x"], "decal_colour": [158, 92, 82], "decal_chance": 0.16
@@ -107,6 +128,14 @@
       "description": "Spins any ship that enters it for {1} seconds, then throws it up to {2} tiles in a random direction",
       "limits": [0.5, 2.5, 420],
       "colour": [214, 236, 255], "edge": [26, 72, 142]
+    },
+    "trains": {
+      "kind": "tunnels",
+      "name": "Tunnel",
+      "description": "Drive in to come out of the tunnel it is linked to. Enemies don't use them",
+      "limits": [],
+      "colour": [44, 36, 40], "edge": [168, 156, 146],
+      "pairs": [[255, 205, 70], [90, 200, 235], [240, 110, 170], [130, 220, 120], [180, 140, 255]]
     },
     "theme": {
       "floor": [188, 154, 114], "wall": [112, 68, 34], "border": [184, 112, 52], "tint": 0.2,

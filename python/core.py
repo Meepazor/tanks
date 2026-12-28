@@ -4,7 +4,7 @@ import math
 import random
 from collections import deque
 
-from . import SETTINGS, bosses, enemy_types, goals, layouts, terrain
+from . import SETTINGS, bosses, enemy_types, goals, layouts, terrain, trains
 from .modes import CRAFT, PLANES, SHIPS
 from .upgrades import ELEMENTS, limit, roll_enemy_upgrades
 
@@ -26,8 +26,20 @@ def enemy_count(position):
     return position // 3 + 2
 
 
+def is_final(position):
+    """Does a new level at this Position have the final boss?"""
+    return bosses.FINALS["enabled"] and position == bosses.FINALS["position"]
+
+
 def has_boss(position):
-    return position > 0 and position % 4 == 0
+    return position > 0 and position % 4 == 0 or is_final(position)
+
+
+def arena_tiles(position):
+    """The size of the final boss's arena: this much more floor than a normal level at the same Position."""
+    scale = math.sqrt(1 + bosses.FINALS["bigger_percent"] / 100)
+    w, h = level_tiles(position)
+    return round(w * scale), round(h * scale)
 
 
 def centre(cell):
@@ -59,7 +71,8 @@ class Grid:
         self.temp = {}                 # cell -> True if only bombs can destroy it
         self.water = set()             # stops tanks but not bullets
         self.ice = {}                  # floes, for ships: cell -> [pushes so far, when the next one counts]
-        self.pools = set()             # whirlpools, which nobody steers into on purpose
+        self.pools = set()             # whirlpools and tunnels, which no enemy steers into on purpose
+        self.behind = None             # a tile that searches leave out: the one behind the train that is choosing
 
     def copy(self):
         g = Grid(self.w, self.h)
@@ -88,7 +101,7 @@ class Grid:
                     cur = came[cur]
                 return path[::-1]
             for n in self.neighbours(cur):
-                if n not in came:
+                if n not in came and n != self.behind:
                     came[n] = cur
                     queue.append(n)
         return []
@@ -222,6 +235,7 @@ class Level:
     goal = None                       # a kind from goals.json, or None to destroy every enemy
     post = None                       # the tile of the base or command post
     spared = 0                        # enemies still standing when it was first beaten
+    final = False                     # does it have the final boss, in its own arena?
     types = {}                        # shape index -> special type from enemies.json. The rest are basic
 
     def __init__(self, position, budget=0, categories="", seed=None, mode="T"):
@@ -229,15 +243,21 @@ class Level:
         self.key = rng.random()
         self.position = position
         self.categories = categories
+        self.final = is_final(position)
         if CFG["level_goals"] and not has_boss(position):
             self.goal = goals.choose(self.key, categories, CFG["level_goal_chance"])
         self.enemies, shared = [], None            # (cell, shape index, is boss, upgrades)
         count = enemy_count(position) + (CFG["level_goal_extra_enemies"] if self.goal else 0)
+        every = enemy_types.CONFIG["enabled"] and self.final
+        if every:                                  # room for the boss and one of each special type
+            count = max(count, 1 + len(enemy_types.TYPES))
         cells = self.lay_out(rng, count)           # first, as it can take the goal away
-        self.types = enemy_types.choose(self.key, position, count)
+        self.types = enemy_types.choose(self.key, position, count, every)
         for i, cell in enumerate(cells):
             boss = has_boss(position) and i == 0
-            if shared is not None and not boss:
+            if boss and self.final:
+                ups = bosses.final_upgrades(bosses.kind_for(self), mode)
+            elif shared is not None and not boss:
                 ups = dict(shared)
             else:
                 kinds = set() if boss else set(self.types.values()) if CFG["enemies_share_upgrades"] else {self.types.get(i)}
@@ -253,11 +273,15 @@ class Level:
     def lay_out(self, rng, count):
         """Make the walls and choose where the player starts. Returns a tile for each enemy."""
         position = self.position
-        self.grid = Grid(*level_tiles(position))
+        self.grid = Grid(*(arena_tiles if self.final else level_tiles)(position))
         layout = None
-        if CFG["layout_chance"] and rng.random() < CFG["layout_chance"]:
+        if self.final:
+            layouts.build(bosses.arena(self), self.grid, rng, flip=False)
+        elif CFG["layout_chance"] and rng.random() < CFG["layout_chance"]:
             layout = layouts.pick(position, self.categories, CFG["layout_path_favour"], rng)
-        if layout:
+        if self.final:
+            pass                         # only the walls that are drawn
+        elif layout:
             layouts.build(layout, self.grid, rng)
             for _ in range(rng.randint(*CFG["layout_extra_walls"]) * (2 if wall_stop_chance(position) < 0.15 else 1)):
                 place_wall(self.grid, rng)
@@ -267,7 +291,12 @@ class Level:
                  if self.grid.is_open((x, y))]
         self.player_cell = min(cells, key=lambda c: (c[0] - 1) ** 2 + (c[1] - self.grid.h + 2) ** 2)
         taken = []
-        for i in range(count):
+        if self.final:                   # where the arena says, or the nearest floor to it
+            drawn = bosses.arena(self)
+            for x, y in drawn.tiles("B"):
+                spot = (x + 0.5) * self.grid.w / drawn.width - 0.5, (y + 0.5) * self.grid.h / drawn.height - 0.5
+                taken = [min(cells, key=lambda c: math.dist(c, spot))]
+        for i in range(len(taken), count):
             for gap, spread in ((8, 3), (6, 2), (4, 1), (0, 1)):
                 options = [c for c in cells if c != self.player_cell
                            and math.dist(c, self.player_cell) >= gap
@@ -289,6 +318,8 @@ class Tank:
         n = self.ups.get
 
         self.plane, self.ship = mode == "P", mode == "S"
+        self.train = mode == "R"
+        self.player, self.boss = player, boss
         craft = CRAFT.get(mode, {"speed": 100, "bullet_speed": 100, "enemy_turn_degrees": 0})
         self.turn_rate = math.radians(craft["enemy_turn_degrees"])     # how fast enemies turn, or 0 for at once
 
@@ -301,10 +332,17 @@ class Tank:
             return (1 + sign * limit(name, number) / 100) ** n(name, 0)
 
         self.set_size(CFG["tank_size"] * CFG["tank_scale"] * (1.2 if boss else 1) * percent("smaller_tank", -1))
+        self.full_size = self.size
+        # for trains: see trains.py
+        self.rail, self.cars = [(x, y, 0.0)], []     # the engine's path, and each carriage as (x, y, the way it faces)
+        self.way, self.goal = (0, -1), None          # the way it is going, and the tile it will reach next
+        self.turn = None                # the way the player has asked to turn
+        self.halted = self.wait = 0.0   # how long it has been held up, and until it can turn round again
+        self.arrived = self.set_off = False          # just out of a tunnel; has the player's train started?
         self.speed = CFG["tank_speed"] * percent("faster_tank") * craft["speed"] / 100
         self.bullet_speed = CFG["bullet_speed"] * percent("faster_shots") * craft["bullet_speed"] / 100
         self.reload = percent("quick_reload", -1)
-        self.max_bullets = (SHIPS if self.ship else CFG)["max_bullets"] + total("more_bullets") + total("bullet_hell")
+        self.max_bullets = craft.get("max_bullets", CFG["max_bullets"]) + total("more_bullets") + total("bullet_hell")
         self.rubber = bool(n("rubber_bullets", 0))
         self.ghost = bool(n("ghost_bullets", 0))
         self.element = next((e for name, e in ELEMENTS.items() if n(name, 0)), None)
@@ -334,6 +372,7 @@ class Tank:
         self.throw = CFG["bomb_place_distance"] * percent("long_throw")
         self.rmb = self.shift = None
         self.maker = None               # the tank that placed it, for a decoy
+        self.final = False              # is it the final boss?
         self.kind = None                # which boss it is, from bosses.json
         self.gust = (0.0, 0.0)          # how fast the wind is pushing it
         self.shown = 0.0                # seconds a cloud can't hide it for, after shooting
@@ -351,7 +390,8 @@ class Tank:
         self.decoy = False              # a fake tank, which only stands there
         self.extra = False              # created by an upgrade, so it has its own colour
         self.armour = total("tank_armor") if armour is None else armour
-        self.hull = self.full_hull = float(SHIPS["hits"]) if self.ship else 1.0      # hits it takes, without armour
+        self.hull = self.full_hull = float(SHIPS["hits"]) if self.ship else \
+            1.0 + trains.carriages_of(self) if self.train else 1.0      # hits it takes, without armour
         self.spin = 0.0                 # seconds left in a whirlpool
         self.fling = None               # the point a whirlpool is throwing it to
         self.gunner = 0                 # which of an enemy ship's guns it is aiming with
@@ -414,7 +454,9 @@ class Tank:
         return abs(math.cos(turn)) * self.half + abs(math.sin(turn)) * self.girth
 
     def gap_to(self, x, y):
-        """The distance from its middle, or for a ship from the nearest point along its length."""
+        """The distance from its middle, or for a ship or train from the nearest point along its length."""
+        if self.cars:
+            return min(math.hypot(x - px, y - py) for px, py in self.parts())
         if self.ship:
             dx, dy = math.cos(self.heading), math.sin(self.heading)
             keel = self.span - self.girth
@@ -422,9 +464,21 @@ class Tank:
             return math.hypot(x - self.x - dx * along, y - self.y - dy * along)
         return math.hypot(x - self.x, y - self.y)
 
+    def parts(self):
+        """The points it is made of: its middle, and each of a train's carriages."""
+        return [(self.x, self.y), *((x, y) for x, y, _ in self.cars)]
+
+    def nearest_part(self, x, y):
+        return min(self.parts(), key=lambda p: math.hypot(p[0] - x, p[1] - y)) if self.cars else (self.x, self.y)
+
+    @property
+    def layered(self):
+        """Does it take several hits even without armour?"""
+        return self.ship or self.train
+
     @property
     def craft(self):
-        return "ship" if self.ship else "plane" if self.plane else "tank"
+        return "train" if self.train else "ship" if self.ship else "plane" if self.plane else "tank"
 
     @property
     def hits_left(self):
@@ -523,8 +577,9 @@ class Combat:
         self.level, self.run = level, run
         self.mode = run.mode                     # everyone is in the same kind of craft
         self.planes, self.ships = self.mode == "P", self.mode == "S"
+        self.trains = self.mode == "R"
         self.grid = level.grid.copy()
-        self.terrain = terrain.lay(level, True) if self.ships else terrain.lay(level)        # kind -> tiles
+        self.terrain = terrain.lay(level, self.mode)        # kind -> tiles
         self.themes, self.looks = terrain.themes(level.categories, self.mode), terrain.looks(self.mode)
         self.sky = terrain.lay_sky(level, self.terrain) if self.planes else {"wind": {}, "clouds": set()}
         # what tanks and planes are affected by; self.terrain is everything there is to draw
@@ -534,7 +589,12 @@ class Combat:
         if self.ships:
             self.grid.ice = {c: [0, 0.0] for c in self.terrain["ice"]}
             self.grid.pools = set(self.terrain["launchers"])
+        self.tunnels = {}                                   # in the Trains mode: each -> its other end
+        if self.trains:
+            self.tunnels = terrain.link_tunnels(level, self.terrain["launchers"])
+            self.grid.pools, self.felt["launchers"] = set(self.tunnels), set()
         self.barrels = set(self.terrain["barrels"])
+        self.barrel_kind = "sea_mines" if self.ships else "fuel_wagons" if self.trains else "barrels"
         self.grid.temp.update(dict.fromkeys(self.barrels, False))     # they stop things as a temporary wall does
         self.rng = random.Random(seed)
         self.bullets, self.bombs, self.events, self.scraps = [], [], [], []
@@ -543,6 +603,7 @@ class Combat:
         self.zaps = []                 # lightning to draw: [start, end, unused, seconds left]
         self.waves = []                # rings to draw: [x, y, radius, seconds left]
         self.slides = []               # walls being pushed
+        self.fires = []                # left by the final Mortar: [x, y, radius, seconds left, who it belongs to]
         self.shells = []               # from a Mortar, on their way down
         self.portals = []              # every portal in order; each pair is linked
         self.links = {}                # portal -> the one it leads to
@@ -558,7 +619,7 @@ class Combat:
                       "bank": False, "friendly": False, "close": False, "long": False, "scraps": 0.0, "bounty": 0}
         px, py = centre(level.player_cell)
         self.player = self.make_tank(px, py, run.owned, team=0, player=True)
-        if self.ships:
+        if self.player.layered:
             self.player.hull = max(0.5, self.player.full_hull - run.hull_lost)
         self.player.rmb, self.player.shift = run.rmb, run.shift
         self.player.element = run.element or self.player.element
@@ -579,11 +640,13 @@ class Combat:
             self.originals.append(t)
             self.tanks_all.append(t)
             for _ in range(ups.get("friendly", 0) * limit("friendly")):
-                self.spawn(t, {"better": ups.get("better_friendlies")})
+                self.spawn(t, {"friend": True, "better": ups.get("better_friendlies")})
         self.friend_links = []
         for record in run.friendlies:
-            t = self.spawn(self.player, {"better": run.count("better_friendlies")}, record["armour"])
+            t = self.spawn(self.player, {"friend": True, "better": run.count("better_friendlies")}, record["armour"])
             self.friend_links.append((t, record))
+        if self.trains:
+            trains.couple(self)
         self.set_goal(level)
         self.marked = None             # the Bounty target, until the first enemy falls
         if run.count("bounty") and level.key not in run.beaten:
@@ -657,7 +720,7 @@ class Combat:
 
     def spawn(self, parent, extra, armour=0):
         """A basic tank created by Friendly or Splitting, next to its parent."""
-        used = {cell_of(t.x, t.y) for t in self.tanks_all if t.alive}
+        used = {cell_of(*part) for t in self.tanks_all if t.alive for part in t.parts()}
         here = cell_of(parent.x, parent.y)
         path = self.grid.search(here, lambda c: c not in used and c not in self.grid.ice)
         x, y = centre(path[-1]) if path else (parent.x, parent.y)
@@ -666,6 +729,8 @@ class Combat:
             armour = limit("tank_armor")
         t = self.make_tank(x, y, ups, team=parent.team, shape=parent.shape, armour=armour)
         t.extra = True
+        if t.train:
+            t.hull = t.full_hull = 1.0 + (trains.TRAINS["friendly_carriages"] if extra.get("friend") else 0)
         self.setup_ai(t, "random_target", "random")
         t.protect = 0.6
         self.tanks_all.append(t)
@@ -855,7 +920,8 @@ class Combat:
 
     def footprints(self):
         """Every tank with the ground it takes up. For a jumping tank, that is where it will land."""
-        return [(t, *(t.flight[1] if t.flight else (t.x, t.y))) for t in self.tanks]
+        found = [(t, x, y) for t in self.tanks for x, y, _ in t.cars]
+        return found + [(t, *(t.flight[1] if t.flight else (t.x, t.y))) for t in self.tanks]
 
     def build_wall(self, tank):
         if not tank.alive or tank.helpless or tank.walls_left <= 0:
@@ -890,6 +956,8 @@ class Combat:
         armour = tank.ups.get("tough_decoy", 0) * limit("tough_decoy")
         fake = self.make_tank(x, y, team=tank.team, armour=armour)
         fake.set_size(tank.size)         # it looks just like its maker
+        if fake.train:
+            fake.hull = fake.full_hull = 1.0
         fake.speed *= limit("wandering_decoy") / 100
         fake.max_bullets = limit("armed_decoy", 1, self.mode)
         self.setup_ai(fake, "direct", "random")
@@ -933,6 +1001,8 @@ class Combat:
             here = None if t.away else self.portal_at(t)
             if here and self.has_room(t, *self.links[here]):
                 t.x, t.y = t.gate = t.oil_at = self.links[here]
+                if t.train:
+                    trains.follow(t)     # its carriages come through after it
                 t.path, t.hook = [], None
                 self.events.append(("jump", t.x, t.y))
         for b in self.bullets:
@@ -1135,6 +1205,8 @@ class Combat:
             return False
         tank.x, tank.y = tank.oil_at = spot
         tank.under = 0.0
+        if tank.train:
+            trains.restart(tank)
         self.events.append(("jump", *spot))
         return True
 
@@ -1153,6 +1225,8 @@ class Combat:
         tank.hull, tank.protect, tank.stun, tank.hook = 1.0, limit("rewind", 2), 0.0, None
         tank.spin, tank.fling = 0.0, None
         tank.trail.clear()
+        if tank.train:
+            trains.restart(tank)
         return True
 
     def has_room(self, tank, x, y):
@@ -1346,9 +1420,12 @@ class Combat:
         tank.hull -= 1
         if tank.hull < 0.001 and not (tank.rewinds_left and self.rewind(tank)):
             self.destroy(tank, attacker)
-        elif tank.ship and tank.kind and tank.hull % 1 == 0:
+        elif tank.layered and tank.kind and tank.hull % 1 == 0:
             bosses.hit(self, tank)
-        if tank.ship and tank.player:    # kept until it is repaired, or a life is lost
+        if tank.cars and tank.alive:     # it loses its last carriage, and gets faster
+            self.events.append(("carriage", *tank.cars[-1][:2]))
+            trains.place(tank)
+        if tank.layered and tank.player:    # kept until it is repaired, or a life is lost
             self.run.hull_lost = tank.full_hull - tank.hull if tank.alive else 0.0
 
     def destroy(self, tank, attacker):
@@ -1467,6 +1544,24 @@ class Combat:
             elif c in self.barrels and SHIPS["mines_explode_on_touch"]:
                 self.set_off(c, tank)
 
+    def speed_of(self, tank, pace=1):
+        """How fast it drives here and now. `pace` is a share of that."""
+        speed = tank.speed * tank.boost * pace
+        if tank.under > 0:
+            return speed
+        if cell_of(tank.x, tank.y) in self.felt["ice"]:
+            speed *= 1 + terrain.limit("boost_rails" if tank.train else "ice") / 100
+        if tank.slip_time > 0:
+            speed *= 1 + limit("slipstream") / 100
+        if tank.dash_time > 0:
+            speed *= limit("dash")
+        if tank.momentum_time > 0:
+            speed *= limit("momentum", 2)
+        if self.oil and self.oiled(tank):
+            speed *= limit("oil_trail", 2) / 100
+        cold = self.chill(tank, tank.team) if self.frost else None
+        return speed * cold[1] if cold else speed
+
     def move(self, tank, dx, dy, dt, max_step=None, speed=None, pace=1):
         """Drive one step. `speed` replaces the tank's own speed, for the grapple. `pace` is a share of it."""
         length = math.hypot(dx, dy)
@@ -1485,20 +1580,7 @@ class Combat:
         self.make_space(tank)
         driving = speed is None
         if driving:
-            speed = tank.speed * tank.boost * pace
-            if cell_of(tank.x, tank.y) in self.felt["ice"]:
-                speed *= 1 + terrain.limit("ice") / 100
-            if tank.slip_time > 0:
-                speed *= 1 + limit("slipstream") / 100
-            if tank.dash_time > 0:
-                speed *= limit("dash")
-            if tank.momentum_time > 0:
-                speed *= limit("momentum", 2)
-            if self.oil and self.oiled(tank):
-                speed *= limit("oil_trail", 2) / 100
-            cold = self.chill(tank, tank.team) if self.frost else None
-            if cold:
-                speed *= cold[1]
+            speed = self.speed_of(tank, pace)
         step = min(speed * dt, max_step if max_step is not None else 1e9, TILE / 4)
         ox, oy = tank.x, tank.y
         near = [o for o in self.tanks if o is not tank and not o.away       # the only ones it could touch this step
@@ -1649,10 +1731,11 @@ class Combat:
         for o in self.tanks:
             if o is tank or o.team != tank.team:
                 continue
-            along = ((o.x - tank.x) * dx + (o.y - tank.y) * dy) / d
-            across = abs((o.x - tank.x) * dy - (o.y - tank.y) * dx) / d
-            if 0 < along < d and across < o.r + CFG["bullet_radius"] + 2:
-                return True
+            for x, y in o.parts():
+                along = ((x - tank.x) * dx + (y - tank.y) * dy) / d
+                across = abs((x - tank.x) * dy - (y - tank.y) * dx) / d
+                if 0 < along < d and across < o.r + CFG["bullet_radius"] + 2:
+                    return True
         return False
 
     def find_bank_shot(self, tank, target, offset, first, count):
@@ -1717,7 +1800,7 @@ class Combat:
             return None
 
         ox, oy = self.gun_point(tank)
-        blast = terrain.limit("sea_mines" if self.ships else "barrels") * TILE
+        blast = terrain.limit(self.barrel_kind) * TILE
         weak = [c for c, city in self.grid.temp.items() if not city and c not in self.barrels]
         for c in self.barrels:           # only one that would hit its target and none of its own side
             if dist_to(target, centre(c)) <= blast and all(
@@ -1806,6 +1889,9 @@ class Combat:
 
     def steer(self, tank, dt):
         here = cell_of(tank.x, tank.y)
+        if tank.train:                   # plan from where it can next turn, without turning back on itself
+            here = trains.next_cell(tank)
+            self.grid.behind = here[0] - tank.way[0], here[1] - tank.way[1]
         old = tank.path
         flee = self.flee_path(tank, here)
         tank.wander = max(0, tank.wander - dt)
@@ -1839,6 +1925,10 @@ class Combat:
             if not tank.path and self.routes:        # only a few choose at once, so no step is held up
                 self.routes -= 1
                 tank.path = self.roam(tank, here)
+        self.grid.behind = None
+        if tank.train:
+            trains.follow_path(self, tank, dt)
+            return
         if not tank.path:
             return
         if tank.path is not old:
@@ -1969,6 +2059,9 @@ class Combat:
         self.wish, pace = move, 1
         if p.swept:                      # see swirl
             return
+        if p.train:
+            trains.drive_player(self, p, move, dt)
+            return
         if p.plane or p.ship:
             move, pace = self.steer_plane(p, move, dt)
         if p.flight:
@@ -2082,6 +2175,8 @@ class Combat:
                 self.think(t, dt)
             if t.ups.get("drift"):
                 self.watch_turns(t, dt)
+            if t.train and t.alive:
+                trains.follow(t)
         for t in self.tanks if self.sky["wind"] else ():
             self.blow(t, dt)
         for t in self.tanks if self.sky["clouds"] else ():
@@ -2094,6 +2189,7 @@ class Combat:
         bosses.watch_mines(self, dt)
         self.update_bombs(dt)
         bosses.update_shells(self, dt)
+        bosses.update_fires(self, dt)
         self.collect_scraps()
 
     def collect_scraps(self):
@@ -2122,7 +2218,7 @@ class Combat:
         self.barrels.discard(cell)
         self.grid.temp.pop(cell, None)
         barrel = Bomb(owner, *centre(cell))
-        barrel.barrel, barrel.timer, barrel.blast = True, delay, terrain.limit("sea_mines" if self.ships else "barrels") * TILE
+        barrel.barrel, barrel.timer, barrel.blast = True, delay, terrain.limit(self.barrel_kind) * TILE
         self.bombs.append(barrel)
 
     def advance(self, b, dt):
@@ -2223,6 +2319,8 @@ class Combat:
                     continue
                 if own and (t.ups.get("friendly_fire_immunity") or b.rubber and b.bounced):
                     continue
+                if own and t.train and not b.bounced:        # it shoots over its own carriages
+                    continue
                 if gap <= t.span + 9 + b.r and self.covers(t, b.x, b.y):
                     nx, ny = (b.x - t.x) / (gap or 1), (b.y - t.y) / (gap or 1)
                     dot = b.vx * nx + b.vy * ny
@@ -2240,6 +2338,8 @@ class Combat:
                 if t.gap_to(b.x, b.y) <= t.girth * 0.9 + b.r:
                     b.alive = False
                     self.events.append(("hit", b.x, b.y))
+                    if t.cars and t.shield in ("full", "bubble"):        # they go round its carriages too
+                        break
                     armour = t.armour
                     self.bullet_hit(b, t)
                     if t.armour < armour and b.pierce and not t.ups.get("reactive_armor"):
@@ -2308,7 +2408,7 @@ class Combat:
         self.events.append(("barrel" if bomb.barrel else "blast", bomb.x, bomb.y))
         for t in self.tanks:
             near = t.gap_to(bomb.x, bomb.y) <= bomb.blast + t.girth * 0.5
-            if not near or t.away or not self.grid.line_clear((bomb.x, bomb.y), (t.x, t.y)):
+            if not near or t.away or not self.grid.line_clear((bomb.x, bomb.y), t.nearest_part(bomb.x, bomb.y)):
                 continue
             if owner is t and t.ups.get("friendly_bomb_immunity") or bomb.careful and t.team == owner.team:
                 continue
@@ -2330,7 +2430,7 @@ class Combat:
                               bomb.y - max(top, min(bomb.y, top + TILE))) <= bomb.blast
 
         for c in [c for c in self.barrels if reached(c)]:
-            self.set_off(c, owner, terrain.limit("sea_mines" if self.ships else "barrels", 2))
+            self.set_off(c, owner, terrain.limit(self.barrel_kind, 2))
         everything = owner.ups.get("city_destruction")
         pushed = {s.cell for s in self.slides if s.kind == "wall"}
         for c, city in list(self.grid.temp.items()):

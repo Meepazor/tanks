@@ -161,7 +161,7 @@ Some enemies are one of four special types, which move and shoot in their own wa
 
 How they are picked:
 
-- At most 40% of the enemies in a level have a special type, rounded down. Levels with only 2 enemies have none
+- At most 40% of the enemies in a level have a special type, rounded down. Levels with only 2 enemies have none. The final boss's level is the exception, as it has one of each (see 3.3.5)
 - Each of those places has a 75% chance of being used, and there is at most 1 Heavy, 1 Support, 2 Snipers and 2 Rushers in a level
 - Types are fixed when the level is revealed. They are named on the map and in the preview, where hovering over an enemy explains its type
 - They cost none of _T_, and pay the same gold as any other enemy. Bosses never have a type, nor do tanks created by upgrades
@@ -210,6 +210,25 @@ Each boss level has one of these four bosses, picked at random when the level is
     - It destroys what it hits, and smashes any wall in its way except the edges of the level. Either way it is then stunned for 1.5 seconds. A shield stops it
 - **Mother Tank:** starts larger than other bosses and shrinks with every hit. Each hit knocks a small basic tank loose, and 2 more appear when it is destroyed
     - The small tanks must be destroyed to win but give no gold
+
+#### Final boss
+
+Every level at Position 12 has a final boss, in every mode. It is one of the four bosses above, picked at random, but stronger:
+
+- **Its own arena**, drawn by hand for that boss in arenas.txt, with 50% more floor than a normal level at Position 12. Arenas aren't flipped, and get no random walls
+- **Its own upgrades**, always the same ones for that boss. Any that aren't for the current mode are left out
+- **An extra effect** on top of its usual attack:
+
+|Boss|Final version|Extra effect|
+|:--|:--|:--|
+|Minelayer|Mine King|Its mines creep towards the player's tanks when they are within 4 tiles|
+|Mortar|Siege Mortar|Its shells leave fire behind for 3 seconds. It hurts each tank at most once a second|
+|Ram|Iron Ram|Each crash throws out 10 bullets in a ring|
+|Mother Tank|Grand Mother Tank|Calls in a small tank every 9 seconds, with up to 3 at once|
+
+A crown marks these levels on the map. The map carries on after them, so a run only ends when the player loses. Position 12 levels that were revealed before the final boss was added keep their normal boss.
+
+A final boss's level also has one each of the Sniper, Rusher, Heavy and Support. This is the one exception to the 40% limit on special enemies, which other boss levels still follow. The final boss, its Position and the arena size can be changed in finals.json.
 
 ## 4. Starting Tanks
 
@@ -268,6 +287,27 @@ A third mode where everyone sails a ship. It works like the main one except:
 
 It is unlocked in the same way as Planes, but in one plane run. The _You lose_ screen hints at this, and there is a button on the _Choose your mode_ page that unlocks it straight away. The numbers and words are in ships.json, and the level features are in the "ships" parts of terrain.json.
 
+### 4.3 Trains mode
+
+A fourth mode where everyone drives a train. It works like the main one except:
+
+- Trains are always moving, along rails through the middle of the tiles. W, A, S and D ask for a turn, which happens at the next tile. Holding the opposite way brakes to 45% of the speed. A train can't stop, but waits up to 1.5 seconds at the start of a level for the player to press something
+- When the way ahead is blocked, the train turns by itself, towards where the player is aiming if it can. In a dead end, or when stuck behind another train, the engine changes ends and goes back the way it came
+- The player starts with an engine and 2 carriages, which follow the engine's path. Enemies and Friendly trains (on either side) have 1 carriage, and bosses have 2. Decoys, and the small trains from Splitting and the Mother Tank, are only an engine. Only the engine has a gun
+    - A hit anywhere on the train removes the last carriage, after any armor. With no carriages left, the next hit destroys the engine
+    - **Each lost carriage makes the train 25% faster**. The player's lost carriages stay lost between levels until they are bought back in the Shop for 1G each, or they lose a life. Staying short and fast is meant to be a real choice
+    - Trains can't drive through each other's carriages. A train's own carriages don't block it or its own shots, unless the shot has bounced
+- Trains move at 95% of a tank's speed before losing any carriages
+- Level features change:
+    - **Boost rails** (Speed) make any train on them 40% faster
+    - **Water** (Defence) has a bridge across each patch that can take one. Bullets fly over it
+    - **Fuel wagons** (Attack) explode like barrels, with a slightly larger blast
+    - **Tunnels** (Utility) come in pairs with matching colours. The player comes out of the other end, one carriage at a time. Enemies don't use them, and they count as walls when checking that the whole level can be reached
+- Jump, Extra Springs, Heavy Landing, Grapple, Bulldozer, Extra Fuel, Oil Trail and Drift aren't in this mode. Tunnel becomes Underground, so it isn't confused with the tunnels in Utility levels
+- Everything on screen that mentions tanks mentions trains instead
+
+It is unlocked by beating a final boss in any other mode. Its card on the _Choose your mode_ page says how, but not what it unlocks, and has a button that unlocks it straight away. The numbers and words are in trains.json, and the level features are in the "trains" parts of terrain.json.
+
 ### 5. Basic Combat Controls
 
 - LMB - shoot a bullet
@@ -284,7 +324,7 @@ UI will be fairly simple and the tanks will be a very simple design, stylised ve
 
 A switch at the top of the start menu picks the visual style: _Retro pixel_ or _Toy box_. It is remembered, and applies to the whole game, including saved runs.
 
-_New run_ is a large button across the start menu. It opens the _Choose your mode_ page, with a card for each of Tanks, Planes and Ships. A locked mode's card shows only a question mark and how to unlock it, not its name or icons. The text is the same for both, "Beat a boss from every path in one ... run", with _tank_ for Planes and _plane_ for Ships (or _???_ until Planes is unlocked).
+_New run_ is a large button across the start menu. It opens the _Choose your mode_ page, with a card for each of Tanks, Planes, Ships and Trains. A locked mode's card shows only a question mark and how to unlock it, not its name or icons. The text is the same for Planes and Ships, "Beat a boss from every path in one ... run", with _tank_ for Planes and _plane_ for Ships (or _???_ until Planes is unlocked). For Trains it is "Beat the final boss at Position 12 in any mode".
 
 The row of buttons below it has:
 
@@ -307,8 +347,8 @@ Explosions, destroyed tanks and broken walls shake the screen and throw out debr
 Mastery is earned in a run but kept between runs, so losing or deleting a run never takes it away. It is kept in mastery.json, beside the saves.
 
 - **Earning:** the first time the player beats a boss level in a run, they get 1 Mastery for each of the level's categories, so a merged level gives 1 of both. Replays give nothing
-- **Separate for each mode:** Tanks, Planes and Ships each have their own points and upgrades. Points go to the mode of the run they were earned in, and only runs in that mode start with what they buy. Buttons at the top of the Mastery screen switch between the unlocked modes
-- **Spending:** the Mastery screen on the start menu sells upgrades for the player's starting tank, plane or ship. 1 Mastery is worth 1 gold, and each copy of a repeatable upgrade costs 1 more than the last, as in the Shop
+- **Separate for each mode:** Tanks, Planes, Ships and Trains each have their own points and upgrades. Points go to the mode of the run they were earned in, and only runs in that mode start with what they buy. Buttons at the top of the Mastery screen switch between the unlocked modes
+- **Spending:** the Mastery screen on the start menu sells upgrades for the player's starting tank, plane, ship or train. 1 Mastery is worth 1 gold, and each copy of a repeatable upgrade costs 1 more than the last, as in the Shop
 - **Two categories:** the player chooses how much of each category's Mastery to pay, with at least 1 of each. The list shows the split, such as 3 + 1, with each number underlined in its category's colour, and a bought upgrade says how much of each a refund gives back
 - **Refunds:** an upgrade can be refunded at any time for exactly the points that were paid for it, unless another one the player has requires it
 - **What can be bought:** any upgrade the player can use in that mode, except the Basic ones (Re-roll, Achievements and Barter), any that require those, and Hold. Basic upgrades have no category to pay from. An upgrade's requirements must be bought with Mastery first

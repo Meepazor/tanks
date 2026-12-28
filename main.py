@@ -19,7 +19,7 @@ from python.effects import Effects
 from python.levelmap import LevelMap
 from python.mastery import CHOICES, AllMastery
 from python.options import Options
-from python.modes import ABOUT, CRAFT, CRAFT_NAMES, MODE_NAMES, PICTURES, PLANES, SHIPS, UNLOCKS, Unlocks, reword
+from python.modes import ABOUT, CRAFT, CRAFT_NAMES, MODE_NAMES, PICTURES, PLANES, UNLOCKS, Unlocks, reword
 from python.toy import ToyStyle
 from python.tutorial import STAGES, Stage
 from python.upgrades import (ACHIEVEMENTS, BY_ID, BY_NAME, CATEGORY_NAMES, MODES, REPAIRS, UPGRADES, Run, available, cats,
@@ -95,6 +95,8 @@ class Game:
         self.from_shop = False            # is the preview being looked at from the shop?
         self.running = True
         self.closing = None               # what to say while asking about closing the game
+        self.finishing = False            # asking whether to end a run that has beaten the final boss
+        self.victory = False              # did this fight beat the run's first final boss?
         self.fit_window()
         self.open_menu()
 
@@ -186,6 +188,8 @@ class Game:
 
     def music_scene(self):
         state = self.back if self.state in ("options", "controls") else self.state
+        if state == "victory":
+            return "victory"
         if state not in ("play", "paused", "died", "won", "over"):
             return "calm"
         return "boss" if any(t.kind for t in self.combat.originals) else "fight"
@@ -298,6 +302,24 @@ class Game:
         else:
             self.open_map()
 
+    # ---- finishing a run that has beaten the final boss ----
+    def ask_finish(self):
+        self.finishing, self.drag = True, None
+
+    def finish_run(self):
+        """End the run as a victory, and show it in Past Saves."""
+        self.finishing = False
+        try:
+            saves.retire(self.as_save())
+            self.save_failed = False
+        except OSError:
+            self.save_failed = True       # the run carries on, so nothing is lost
+            return
+        self.open_past()
+        past = dict(self.past).get(self.save_name)
+        if past:
+            self.show_past(past)
+
     # ---- closing the game ----
     def ask_close(self):
         """Ask first, and say what will be kept."""
@@ -321,18 +343,21 @@ class Game:
         if self.closing is not None:
             self.ask(phrase("close.question"), [self.closing, ""], (phrase("close.close"), self.close),
                      (phrase("close.cancel"), lambda: setattr(self, "closing", None)))
-        elif self.state != "play" and not self.confirm:
+        elif self.state != "play" and not self.confirm and not self.finishing:
             self.button((*self.corner, 28, 28), phrase("close.button"), self.ask_close, font=self.small)
 
     # ---- run flow ----
     def unlock_from_run(self):
-        """Beating a boss from every path in one run unlocks the next mode. Returns the mode it just unlocked, or ""."""
+        """Beating a boss from every path in one run unlocks the next mode, and beating a final boss unlocks Trains.
+        Returns the modes it just unlocked, or ""."""
         self.bossed = self.map.boss_categories()
-        after = UNLOCKS.get(self.run_state.mode)
-        if not after or len(self.bossed) < len(CATEGORY_NAMES) or self.unlocks.has(after):
-            return ""
-        self.unlocks.unlock(after)
-        return after
+        earned = UNLOCKS.get(self.run_state.mode, "") if len(self.bossed) == len(CATEGORY_NAMES) else ""
+        if self.run_state.mode != "R" and self.map.finals_beaten():
+            earned += "R"
+        new = "".join(m for m in earned if not self.unlocks.has(m))
+        for mode in new:
+            self.unlocks.unlock(mode)
+        return new
 
     def earn_mastery(self, node):
         """For beating a boss level for the first time. Returns the categories that earned it."""
@@ -421,6 +446,7 @@ class Game:
             return
         if combat.result == "won":
             self.scraps_paid, self.first_win = combat.stats["scraps"], not self.node.beaten
+            self.victory = self.node.final and not self.map.finals_beaten()      # the first final boss of the run
             if self.first_win:            # a goal can be met with enemies left, who still pay but weren't defeated
                 self.level.spared = sum(t.alive for t in combat.originals)
             bosses = sum(t.boss for t in combat.originals)
@@ -460,7 +486,7 @@ class Game:
             if late and self.first_win:   # scraps collected after the last enemy fell
                 self.run_state.pay_scraps(self.rows, late)
                 self.autosave()
-            self.state = "won"
+            self.state = "victory" if self.victory else "won"
         else:
             self.state = "died" if self.run_state.lives > 0 else "over"
 
@@ -474,7 +500,7 @@ class Game:
             self.start()
         elif self.state == "paused":
             self.state = "play"
-        elif self.state in ("won", "died"):
+        elif self.state in ("won", "victory", "died"):
             self.open_map()
         elif self.state == "over":
             self.open_menu()
@@ -494,7 +520,7 @@ class Game:
             elif self.state == "menu":
                 self.ask_close()
         elif self.state == "choose":
-            for mode, choice in zip(MODES, (pygame.K_1, pygame.K_2, pygame.K_3)):
+            for mode, choice in zip(MODES, (pygame.K_1, pygame.K_2, pygame.K_3, pygame.K_4)):
                 if key == choice and self.unlocks.has(mode):
                     self.audio.play("click")
                     self.new_run(mode)
@@ -504,6 +530,11 @@ class Game:
             if key == pygame.K_ESCAPE:
                 self.audio.play("click")
                 self.closing = None
+            return
+        if self.finishing:
+            if key == pygame.K_ESCAPE:
+                self.audio.play("click")
+                self.finishing = False
             return
         if self.state in MENU_STATES:
             self.menu_key(key)
@@ -517,7 +548,8 @@ class Game:
             elif key in (pygame.K_LSHIFT, pygame.K_RSHIFT):
                 self.combat.use_shift(p)
             return
-        if key in (pygame.K_RETURN, pygame.K_SPACE):
+        # Space raises a shield in combat, so it could skip the victory screen by accident
+        if key == pygame.K_RETURN or key == pygame.K_SPACE and self.state != "victory":
             self.audio.play("click")
             self.advance_screen()
         elif self.state == "paused":
@@ -545,11 +577,13 @@ class Game:
         elif self.state == "map" and key == pygame.K_b:       # beat the level under the pointer
             node = self.node_at(self.canvas_point(pygame.mouse.get_pos()))
             if node and self.can_visit(node) and not node.beaten:
-                level = node.level
-                run.reward(level.key, len(level.enemies), sum(boss for _, _, boss, _ in level.enemies),
-                           run.gold, 0, [])
-                self.map.beat(node, run.enemy_budget)
-                self.earn_mastery(node)
+                level, first_final = node.level, node.final and not self.map.finals_beaten()
+                self.rows, self.new_achievements = run.reward(
+                    level.key, len(level.enemies), sum(boss for _, _, boss, _ in level.enemies), run.gold, 0, [])
+                self.revealed = self.map.beat(node, run.enemy_budget)
+                self.mastered, self.unlocked_now = self.earn_mastery(node), ""
+                if first_final:           # to see the victory screen without the fight
+                    self.node, self.level, self.state = node, level, "victory"
                 self.autosave()
         elif self.state == "preview" and not self.node.beaten and key in (pygame.K_t, pygame.K_r):
             if key == pygame.K_t:
@@ -579,7 +613,7 @@ class Game:
                     action()
                     break
             else:
-                if self.state == "map" and self.closing is None:
+                if self.state == "map" and self.closing is None and not self.finishing:
                     self.drag = [(x, y), 0]
 
     # ---- moving around the map ----
@@ -666,7 +700,7 @@ class Game:
             self.tutorial.update()
         self.track_timer -= dt
         if self.track_timer <= 0 and any(t.moving for t in self.combat.tanks):
-            self.audio.play({"P": "engine", "S": "wash"}.get(self.combat.mode, "track"))
+            self.audio.play({"P": "engine", "S": "wash", "R": "rails"}.get(self.combat.mode, "track"))
             self.track_timer = 0.14
         self.effects.update(dt, self.combat)
         if self.combat.result:
@@ -733,7 +767,7 @@ class Game:
         boss = next((t for t in self.combat.enemies if t.kind and t.alive), None)
         if boss:
             message = self.say(phrase("combat.boss_hits" if boss.hits_left > 1 else "combat.boss_one_hit",
-                                      name=bosses.BY_NAME[boss.kind]["name"], hits=boss.hits_left))
+                                      name=bosses.name_of(boss.kind, boss.final), hits=boss.hits_left))
             self.text(message, (W - 12 - self.small.size(message)[0], 11), self.small, MENUS["boss_name"], shadow=True)
         if self.combat.goal:
             message = goals.status(self.combat)
@@ -748,6 +782,8 @@ class Game:
         def state(ready):
             return phrase("combat.ready" if ready else "combat.used")
 
+        if p.train:
+            parts.append(phrase("combat.carriages", left=math.ceil(p.hull) - 1, full=f"{p.full_hull - 1:g}"))
         if p.ship:
             parts.append(phrase("combat.hull", left=math.ceil(p.hull), full=f"{p.full_hull:g}"))
         parts.append(phrase("combat.rmb", action=phrase(f"combat.rmb_actions.{action}", left=left.get(action))))
@@ -786,7 +822,7 @@ class Game:
                 self.style.path(self.canvas, colour, points, max(2, 5 * self.map_zoom))
         for node in nodes:
             x, y = self.on_canvas(self.map_point(node))
-            r = max(8, NODE_SIZE * self.map_zoom * (1.25 if node.boss else 1))
+            r = max(8, NODE_SIZE * self.map_zoom * (1.6 if node.final else 1.25 if node.boss else 1))
             fill = [colours[c] for c in node.categories] or [colours["basic"]]
             open_now = self.can_visit(node)
             if not node.level:
@@ -796,6 +832,8 @@ class Game:
             border = WHITE if node is hovered and open_now or node in needed else \
                 ui["gold"] if node.boss else ui["border"]
             self.style.map_node(self.canvas, x, y, r, fill[0], fill[-1], border)
+            if node.final:
+                self.draw_crown(x, y - r * 1.15, r)
             if node.beaten:
                 tick = [(x - r * 0.4, y), (x - r * 0.1, y + r * 0.3), (x + r * 0.4, y - r * 0.3)]
                 self.style.path(self.canvas, WHITE, tick, max(2, r / 6))
@@ -820,13 +858,23 @@ class Game:
             x -= 20
             self.canvas.fill(colours[c], (x, 39, 14, 14))
             x -= 16
+        if self.map.finals_beaten():      # the run can end here as a victory
+            self.button((left, 66, 130, 34), phrase("victory.finish"), self.ask_finish, font=self.body)
         if hovered:
             self.draw_map_tooltip(hovered)
 
+    def draw_crown(self, x, bottom, r):
+        """The mark of a final boss, or of beating one. It is 1.2 r wide and 0.7 r tall."""
+        crown = [(x - r * 0.6, bottom), (x - r * 0.6, bottom - r * 0.6), (x - r * 0.3, bottom - r * 0.25), (x, bottom - r * 0.7),
+                 (x + r * 0.3, bottom - r * 0.25), (x + r * 0.6, bottom - r * 0.6), (x + r * 0.6, bottom), (x - r * 0.6, bottom)]
+        self.style.path(self.canvas, self.ui["gold"], crown, max(2, r / 9))
+
     def level_title(self, node):
         """'Position 4 - Boss: Ram'. A locked boss level doesn't say which boss it has."""
-        kind = "position" if not node.boss else "named_boss" if node.level else "boss"
-        name = bosses.BY_NAME[bosses.kind_for(node.level)]["name"] if kind == "named_boss" else ""
+        kind = "position" if not node.boss else "final" if node.final else "boss"
+        name = ""
+        if node.boss and node.level:
+            kind, name = f"named_{kind}", bosses.name_of(bosses.kind_for(node.level), node.final)
         return phrase(f"map.{kind}", position=node.position, name=name)
 
     def draw_map_tooltip(self, node):
@@ -961,6 +1009,8 @@ class Game:
 
     def enemy_name(self, tank):
         """Which boss or special type it is, or that it is a normal enemy."""
+        if tank.final:
+            return bosses.name_of(tank.kind, True)
         kind = bosses.BY_NAME.get(tank.kind) or enemy_types.BY_NAME.get(tank.type)
         return kind["name"] if kind else phrase("general.enemy_tank")
 
@@ -968,7 +1018,8 @@ class Game:
         if not tank.kind:
             return describe(enemy_types.BY_NAME[tank.type]) if tank.type else ""
         return phrase("preview.about_boss", hits=CFG["boss_extra_hits"] + math.ceil(tank.full_hull),
-                      attack=describe(bosses.BY_NAME[tank.kind]))
+                      attack=describe(bosses.BY_NAME[tank.kind])) + (
+                          " " + phrase("preview.about_final", effect=bosses.effect(tank.kind)) if tank.final else "")
 
     def about_achievements(self, earned=()):
         """What each unlocked achievement needs, for a tooltip."""
@@ -1074,7 +1125,7 @@ class Game:
                 fixes.append((label, limit(REPAIRS[name][0]), run.restorable(name),
                               lambda name=name: run.restore(name), run.can_restore(name)))
         if run.hull_lost:
-            fixes.append(("hull", SHIPS["repair_cost"], math.ceil(run.hull_lost), run.repair, run.can_repair()))
+            fixes.append(("carriage" if self.mode == "R" else "hull", run.repair_cost, math.ceil(run.hull_lost), run.repair, run.can_repair()))
         x, width = 306, 238 if len(fixes) < 3 else 156
         for label, cost, lost, action, able in fixes:
             kind = "shop.repair" if len(fixes) < 3 else "shop.repair_short"
@@ -1166,6 +1217,8 @@ class Game:
             if save:
                 run = save.run
                 self.text(when(save.started), (98, y + 11), self.title)
+                if save.map.finals_beaten():
+                    self.draw_crown(98 + self.title.size(when(save.started))[0] + 26, y + 27, 22)
                 line = phrase("menu.save_line", lives=run.lives, gold=f"{run.gold:g}", levels=run.levels_completed)
                 self.text((MODE_NAMES[run.mode] + "   " if run.mode != "T" else "") + line, (98, y + 34), self.small, ui["muted"])
                 self.button((W - 312, y + 12, 104, 34), phrase("menu.load"), lambda name=name: self.load_run(name))
@@ -1184,14 +1237,20 @@ class Game:
         first = self.page * PAST_PER_PAGE
         for i, (name, past) in enumerate(self.past[first:first + PAST_PER_PAGE]):
             rect = (24 + (i % 3) * 308, 116 + (i // 3) * 176, 296, 160)
-            self.panel(rect)
+            won = past and past.finals
+            self.panel(rect, border=ui["gold"] if won else None)
             x, y = rect[0] + 148, rect[1]
             if past:
                 self.text(when(past.started), (x, y + 32), self.title, ui["gold"], centred=True)
                 self.text(phrase("general.levels_beaten", levels=past.levels), (x, y + 74), centred=True)
                 self.text(phrase("past.highest", position=self.highest(past)), (x, y + 102), centred=True)
-                if past.mode != "T":
-                    self.text(MODE_NAMES[past.mode], (x, y + 130), centred=True, colour=ui["muted"])
+                mode = MODE_NAMES[past.mode] if past.mode != "T" else ""
+                if won:
+                    label = phrase("past.victory_in", mode=mode) if mode else phrase("past.victory")
+                    self.text(label, (x + 16, y + 130), centred=True, colour=ui["gold"])
+                    self.draw_crown(x + 16 - self.font.size(label)[0] / 2 - 22, y + 137, 22)
+                elif mode:
+                    self.text(mode, (x, y + 130), centred=True, colour=ui["muted"])
                 self.buttons.append((rect, lambda past=past: self.show_past(past)))
             else:
                 self.text(name, (x, y + 32), self.small, centred=True)
@@ -1207,19 +1266,31 @@ class Game:
     def draw_past_detail(self):
         past, ui = self.past_shown, self.ui
         self.text(when(past.started), (W / 2, 60), self.title, ui["gold"], centred=True, shadow=True)
-        self.panel((60, 96, W - 120, 190))
+        extra = 31 if past.finals else 0      # one more line for a victory
+        if extra:
+            self.draw_crown(W / 2 - self.title.size(when(past.started))[0] / 2 - 34, 68, 30)
+        self.panel((60, 96, W - 120, 190 + extra), border=ui["gold"] if extra else None)
         facts = (("levels", past.levels), ("gold", gold_amount(past.gold)), ("tanks", past.tanks), ("bosses", past.bosses),
                  ("highest", self.highest(past)))
+        if past.finals:
+            facts += (("finals", self.say(self.final_names(past.finals))),)
         for i, (label, value) in enumerate(facts):
             y = 118 + i * 31
             self.text(phrase(f"past.facts.{label}"), (90, y), colour=ui["muted"])
             self.text(str(value), (W - 90 - self.font.size(str(value))[0], y))
-        self.panel((60, 306, W - 120, 336))
-        self.text(phrase("general.upgrades"), (90, 326), self.title, ui["gold"])
+        self.panel((60, 306 + extra, W - 120, 336 - extra))
+        self.text(phrase("general.upgrades"), (90, 326 + extra), self.title, ui["gold"])
         labels = [self.label(n, k) for n, k in past.upgrades.items()] or [phrase("past.no_upgrades")]
         for i, label in enumerate(labels):
-            self.text(label, (90 + i % 3 * 268, 356 + i // 3 * 17), self.small)
+            self.text(label, (90 + i % 3 * 268, 356 + extra + i // 3 * 17), self.small)
         self.button((60, H - 58, 130, 36), phrase("general.back"), self.open_past_again)
+
+    def final_names(self, kinds):
+        """'Iron Ram', 'Iron Ram, Mine King', or 'Iron Ram +2' for more."""
+        names = [bosses.name_of(kind, True) for kind in kinds if kind in bosses.FINALS["bosses"]]
+        if not names:                     # since taken out of finals.json
+            return str(len(kinds))
+        return ", ".join(names) if len(names) < 3 else f"{names[0]} +{len(names) - 1}"
 
     def open_past_again(self):
         self.state = "past"
@@ -1255,7 +1326,7 @@ class Game:
             return ["", *self.unlocked_lines()]
         craft = next((m for m, after in UNLOCKS.items() if not self.unlocks.has(after)), None)
         if not craft or (craft == "T" and self.run_state.mode != "T"):       # "tank" is reworded in the other modes
-            return []
+            return [] if self.unlocks.has("R") else ["", phrase("unlock.hint", how=self.final_how())]
         lines = ["", phrase("unlock.hint", how=phrase("unlock.how", craft=CRAFT_NAMES[craft]))]
         if self.run_state.mode == craft:
             found = ", ".join(CATEGORY_NAMES[c] for c in self.bossed) or phrase("unlock.none_yet")
@@ -1263,7 +1334,10 @@ class Game:
         return lines
 
     def unlocked_lines(self):
-        return [phrase("unlock.unlocked", mode=MODE_NAMES[self.unlocked_now]), phrase("unlock.try_it")]
+        return [*(phrase("unlock.unlocked", mode=MODE_NAMES[m]) for m in self.unlocked_now), phrase("unlock.try_it")]
+
+    def final_how(self):
+        return phrase("unlock.final_how", position=bosses.FINALS["position"])
 
     def draw_options(self):
         ui, options = self.ui, self.options
@@ -1305,6 +1379,10 @@ class Game:
                     move = flying
                 elif self.mode == "S":           # what is different for ships
                     shown |= rows("controls.combat_in_ships")
+                elif self.mode == "R":
+                    shown |= rows("controls.combat_in_trains")
+                    shown.pop("push", None)
+                    move = rows("controls.trains")
                 elif self.unlocks.planes and self.back != "paused":
                     move |= flying
                 shown = move | shown
@@ -1435,11 +1513,11 @@ class Game:
         ui = self.ui
         self.text(phrase("choose.title"), (W / 2, 110), self.big, ui["gold"], centred=True, shadow=True)
         for i, mode in enumerate(MODES):
-            x, y, has = 40 + i * 300, 180, self.unlocks.has(mode)
-            rect, middle = (x, y, 280, 390), x + 140
+            x, y, has = 24 + i * 230, 180, self.unlocks.has(mode)
+            rect, middle = (x, y, 222, 390), x + 111
             self.panel(rect, ui["panel"] if has else ui["disabled"], WHITE if has else ui["muted"])
             for j, look in enumerate((ART["player"], ART["enemy_colours"][0]) if has else ()):
-                self.style.tank_icon(self.canvas, look, middle - 55 + j * 110, y + 90, 4, PICTURES[mode])
+                self.style.tank_icon(self.canvas, look, middle - 46 + j * 92, y + 90, 3.4, PICTURES[mode])
             if not has:
                 self.text("?", (middle, y + 90), self.big, centred=True, shadow=True)
             self.text(MODE_NAMES[mode] if has else phrase("choose.locked"), (middle, y + 180), self.title, ui["gold"] if has else WHITE,
@@ -1447,7 +1525,8 @@ class Game:
             # which run to do it in is a secret too, until that mode is unlocked
             before = next((m for m, after in UNLOCKS.items() if after == mode), "T")
             hint = phrase("unlock.how", craft=CRAFT_NAMES[before] if self.unlocks.has(before) else phrase("unlock.secret_craft"))
-            for j, line in enumerate(self.wrap(ABOUT[mode] if has else hint, self.body, 250)):
+            hint = self.final_how() if mode == "R" else hint
+            for j, line in enumerate(self.wrap(ABOUT[mode] if has else hint, self.body, 200)):
                 self.text(line, (middle, y + 212 + j * 20), self.body, centred=True)
             if has:
                 bought = len(self.masteries[mode].bought)
@@ -1457,6 +1536,56 @@ class Game:
             elif CRAFT[mode]["unlock_button"]:
                 self.button((middle - 90, y + 330, 180, 42), phrase("choose.unlock_now"), lambda mode=mode: self.unlocks.unlock(mode))
         self.button((40, H - 72, 130, 40), phrase("general.back"), self.open_menu)
+
+    def reward_lines(self, wrap):
+        """What beating a level earned. `wrap` splits the list of achievements into lines."""
+        lines = [phrase("won.reward", name=label, gold=gold_amount(value)) for label, value in self.rows] or [phrase("won.no_rewards")]
+        if self.new_achievements:
+            lines += wrap(", ".join(ACHIEVEMENT_NAMES[n] for n in self.new_achievements))
+        if self.mastered:
+            points = ", ".join(f"+{CFG['mastery_per_boss']} {CATEGORY_NAMES[c]}" for c in self.mastered)
+            lines.append(phrase("won.mastery", points=points))
+        lines.append(phrase("won.gold", gold=f"{self.run_state.gold:g}"))
+        return lines
+
+    def draw_victory(self):
+        """Beating the first final boss of a run. The run can end here, or carry on."""
+        ui, run = self.ui, self.run_state
+        seconds, colours = pygame.time.get_ticks() / 1000, list(ART["category_colours"].values())
+        for i in range(70):               # confetti. Each piece falls at its own speed, then starts again at the top
+            x = (i * 137.5 + 14 * math.sin(seconds * 2 + i)) % W
+            y = (i * 71 + seconds * (50 + i * 29 % 60)) % (H + 20) - 20
+            self.canvas.fill(colours[i % len(colours)], (x, y, 6, 10))
+        self.draw_crown(W / 2, 58, 56)
+        self.style.tank_icon(self.canvas, ART["player"], W / 2, 98, 3.4, PICTURES[run.mode])
+        self.text(phrase("victory.title"), (W / 2, 160), self.big, ui["gold"], centred=True, shadow=True)
+        name = bosses.name_of(bosses.kind_for(self.level), True)
+        self.text(phrase("victory.beaten", name=name), (W / 2, 198), self.title, centred=True, shadow=True)
+
+        levels, tanks, beaten, _ = self.map.totals()
+        self.panel((60, 224, 412, 262))
+        self.text(phrase("victory.run"), (84, 240), self.title, ui["gold"])
+        for i, (label, value) in enumerate((("levels", levels), ("gold", gold_amount(run.total_gold)), ("tanks", tanks),
+                                            ("bosses", beaten), ("lives", run.lives))):
+            y = 278 + i * 38
+            self.text(phrase(f"victory.facts.{label}"), (84, y), self.body, ui["muted"])
+            self.text(str(value), (448 - self.font.size(str(value))[0], y - 2))
+        self.panel((488, 224, 412, 262))
+        self.text(phrase("victory.rewards"), (512, 240), self.title, ui["gold"])
+        for i, line in enumerate(self.reward_lines(lambda names: self.wrap(names, self.small, 364))[:10]):
+            self.text(line, (512, 274 + i * 20), self.small)
+        self.panel((60, 498, W - 120, 108))
+        self.text(phrase("general.upgrades"), (84, 510), self.title, ui["gold"])
+        taken = ", ".join(self.label(n, k) for n, k in run.owned.items() if k) or phrase("general.no_upgrades")
+        lines = self.wrap(taken, self.small, W - 168)
+        if len(lines) > 4:
+            lines = lines[:3] + [lines[3] + " ..."]
+        for i, line in enumerate(lines):
+            self.text(line, (84, 536 + i * 16), self.small)
+        if self.unlocked_now:
+            self.text("  ".join(self.unlocked_lines()), (W / 2, 624), self.body, ui["gold"], centred=True, shadow=True)
+        self.button((W / 2 - 250, 644, 240, 48), phrase("victory.carry_on"), self.open_map)
+        self.button((W / 2 + 10, 644, 240, 48), phrase("victory.finish"), self.ask_finish)
 
     def draw(self):
         self.buttons, self.hovers = [], []
@@ -1486,6 +1615,8 @@ class Game:
             self.draw_map()
         elif self.state == "preview":
             self.draw_preview()
+        elif self.state == "victory":
+            self.draw_victory()
         else:
             self.draw_play()
             run = self.run_state
@@ -1500,28 +1631,30 @@ class Game:
                 left = phrase("died.one_life_left" if run.lives == 1 else "died.lives_left", lives=run.lives)
                 self.overlay(phrase("died.base" if self.combat.player.alive else "died.tank"), [left], phrase("died.keys"))
             elif self.state == "won":
-                lines = [phrase("won.reward", name=label, gold=gold_amount(value)) for label, value in self.rows] or [phrase("won.no_rewards")]
-                if self.new_achievements:
-                    lines += textwrap.wrap(", ".join(ACHIEVEMENT_NAMES[n] for n in self.new_achievements), 50)
-                if self.mastered:
-                    points = ", ".join(f"+{CFG['mastery_per_boss']} {CATEGORY_NAMES[c]}" for c in self.mastered)
-                    lines.append(phrase("won.mastery", points=points))
-                lines.append(phrase("won.gold", gold=f"{run.gold:g}"))
+                lines = self.reward_lines(lambda names: textwrap.wrap(names, 50))
+                if self.node.final:
+                    lines.append(phrase("won.final"))
                 if self.revealed:
                     lines.append(phrase("won.revealed", count=len(self.revealed)))
                 if self.unlocked_now:
                     lines += self.unlocked_lines()
-                self.overlay(phrase("won.title"), lines, phrase("won.keys"))
+                self.overlay(phrase("won.final_title" if self.node.final else "won.title"), lines, phrase("won.keys"))
             elif self.state == "over":
                 taken = [self.label(n, k) for n, k in run.owned.items() if k]
                 lines = [phrase("general.levels_beaten", levels=run.levels_completed),
                          phrase("general.total_gold", gold=f"{run.total_gold:g}")]
                 lines += textwrap.wrap(", ".join(taken), 50)[:8]
+                if self.map.finals_beaten():
+                    lines.insert(0, phrase("over.victory"))
                 self.overlay(phrase("over.title"), lines + self.unlock_hint(), phrase("over.keys"))
         if self.save_failed and self.state not in MENU_STATES:
             message = phrase("general.could_not_save")
-            right = {"shop": 150, "map": 44, "preview": 44}.get(self.state, 12)      # beside the buttons
+            right = {"shop": 150, "map": 44, "preview": 44, "victory": 44}.get(self.state, 12)      # beside the buttons
             self.text(message, (W - right - self.small.size(message)[0], 12), self.small, MENUS["save_warning"], shadow=True)
+        if self.finishing:
+            self.ask(phrase("victory.question"), [phrase("victory.kept"), phrase("victory.no_return")],
+                     (phrase("victory.finish"), self.finish_run),
+                     (phrase("close.cancel"), lambda: setattr(self, "finishing", False)))
         self.draw_close()
         pygame.display.flip()
 
