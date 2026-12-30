@@ -1,10 +1,10 @@
 """Mastery: points earned by beating boss levels, kept between runs and spent on upgrades to start each run with.
 
-Each mode has its own points and upgrades."""
+Each mode has its own points and upgrades, and so does each of its Challenge Levels."""
 import json
 import os
 
-from . import saves
+from . import challenges, saves
 from .modes import MODES, reword
 from .upgrades import BY_ID, BY_NAME, CATEGORIES, UPGRADES, available, cats, for_mode, in_mode
 
@@ -24,19 +24,27 @@ CHOICES = {mode: [u["internal_name"] for u in sorted(UPGRADES, key=lambda u: sho
            for mode in MODES}
 
 
+def key(mode, challenge=challenges.FIRST):
+    """What a mode's Mastery is kept under: "T" for the first challenge, as before there were any, then "TB" and so on."""
+    return mode if challenge == challenges.FIRST else mode + challenge
+
+
 class AllMastery(dict):
-    """Every mode's Mastery, by its letter, and the file they are kept in."""
+    """Every mode's Mastery, by `key`, and the file they are kept in."""
 
     def __init__(self):
-        super().__init__((mode, Mastery(mode, self.save)) for mode in MODES)
+        super().__init__((key(mode, c), Mastery(mode, self.save)) for mode in MODES for c in challenges.LETTERS)
         self.save_failed = False
+        self.others = {}                  # from challenges that have been taken out of challenges.json, kept in case they return
         try:
             found = json.loads(self.file.read_text(encoding="utf-8"))
             if "earned" in found.keys():  # from before each mode had its own, when nearly all runs were in tanks
                 found = {"T": found}
-            for mode in MODES:
-                if mode in found:
-                    self[mode].read(found[mode])
+            for name, kept in found.items():
+                if name in self:
+                    self[name].read(kept)
+                else:
+                    self.others[name] = kept
         except FileNotFoundError:
             pass                          # nothing earned yet
         except (OSError, ValueError, LookupError, TypeError, AttributeError):
@@ -55,8 +63,8 @@ class AllMastery(dict):
 
     def save(self):
         """Write a temporary file, then swap it in, so a crash never leaves half of one."""
-        data = {mode: {"earned": m.earned, "bought": [{"name": name, "paid": paid} for name, paid in m.bought]}
-                for mode, m in self.items()}
+        data = {name: {"earned": m.earned, "bought": [{"name": upgrade, "paid": paid} for upgrade, paid in m.bought]}
+                for name, m in self.items() if name in tuple(MODES) or any(m.earned.values())} | self.others
         temporary = self.file.with_name("mastery.tmp")
         try:
             self.file.parent.mkdir(parents=True, exist_ok=True)
@@ -66,9 +74,24 @@ class AllMastery(dict):
         except OSError:
             self.save_failed = True       # it still works until the game is closed
 
+    # ---- converting points between neighbouring challenges ----
+    def conversions(self, mode, source):
+        """How many times points can be converted from this challenge."""
+        return min(self[key(mode, source)].points(c) for c in CATEGORIES) // challenges.CONFIG["convert_cost"]
+
+    def convert(self, mode, source, target, category):
+        """Pay some of every category in one challenge for 1 point of any category in the next, or the one before."""
+        if target not in challenges.neighbours(source) or not self.conversions(mode, source):
+            return False
+        for c in CATEGORIES:
+            self[key(mode, source)].earned[c] -= challenges.CONFIG["convert_cost"]
+        self[key(mode, target)].earned[category] += 1
+        self.save()
+        return True
+
 
 class Mastery:
-    """One mode's points and what they have bought. `save` is called after every change."""
+    """One mode's points in one challenge, and what they have bought. `save` is called after every change."""
 
     def __init__(self, mode, save):
         self.mode, self.save = mode, save

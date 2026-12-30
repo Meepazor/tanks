@@ -3,7 +3,7 @@ import json
 import math
 import random
 
-from . import SETTINGS, core
+from . import SETTINGS, challenges, core
 from .upgrades import UPGRADES
 from .wording import phrase
 
@@ -40,7 +40,7 @@ def limit(name, number=1):
     return BY_NAME[name]["limits"][number - 1]
 
 
-def choose(key, position, count, every=False):
+def choose(key, position, count, every=False, challenge=challenges.FIRST):
     """Which of a level's enemies are special: {enemy number: type}. The rest are basic.
     It has its own random numbers, so switching types off changes nothing else about a level.
     `every` is for a level that must have one of each, as with the final boss."""
@@ -51,10 +51,14 @@ def choose(key, position, count, every=False):
     if every:
         names = [t["internal_name"] for t in TYPES]
         return dict(zip(rng.sample(normal, len(names)), names))
-    room = int(count * CONFIG["most_percent"] / 100 + 1e-9)
+    most, starts = CONFIG["most_percent"], {t["internal_name"]: t["from"] for t in TYPES}
+    changed = challenges.rule(challenge, "special_enemies")
+    if changed:
+        starts["heavy"], most = min(changed[0], starts["heavy"]), max(changed[1], most)
+    room = int(count * most / 100 + 1e-9)
     for number in rng.sample(normal, max(0, min(room, len(normal)))):
         names = list(chosen.values())
-        options = [t for t in TYPES if position >= t["from"] and names.count(t["internal_name"]) < t["most"]]
+        options = [t for t in TYPES if position >= starts[t["internal_name"]] and names.count(t["internal_name"]) < t["most"]]
         if options and rng.random() < CONFIG["chance"] / 100:
             chosen[number] = rng.choices(options, [t["weight"] for t in options])[0]["internal_name"]
     return chosen

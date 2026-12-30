@@ -51,7 +51,7 @@ def lay_sky(level, found):
     sky = {"wind": {}, "clouds": set()}
     grid = level.grid
     cells = [(x, y) for x in range(grid.w) for y in range(grid.h) if grid.is_open((x, y))]
-    tanks = [level.player_cell] + [enemy[0] for enemy in level.enemies] + ([level.post] if level.post else [])
+    tanks = [level.player_cell] + [enemy[0] for enemy in level.enemies] + list(level.extras) + ([level.post] if level.post else [])
     for feature in features(level.categories):
         feature = feature.get("planes")
         rng = random.Random(f"sky {level.key!r}")
@@ -106,7 +106,7 @@ def lay(level, mode="T"):
         return found
     rng = random.Random(f"terrain {level.key!r}")
     grid = level.grid.copy()
-    tanks = [level.player_cell] + [enemy[0] for enemy in level.enemies] + ([level.post] if level.post else [])
+    tanks = [level.player_cell] + [enemy[0] for enemy in level.enemies] + list(level.extras) + ([level.post] if level.post else [])
     cells = [(x, y) for x in range(grid.w) for y in range(grid.h) if grid.is_open((x, y))]
     used = set(tanks)
 

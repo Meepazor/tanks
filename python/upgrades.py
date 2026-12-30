@@ -4,7 +4,7 @@ import math
 import random
 import re
 
-from . import SETTINGS
+from . import SETTINGS, challenges
 from .modes import CRAFT, MODES
 from .wording import phrase
 
@@ -173,6 +173,9 @@ class Run:
         self.free_rerolls = 0
         self.lost_armor = self.lost_friendlies = 0       # copies destroyed in combat and not restored
         self.scouted = 0               # Scout re-rolls used since the last new level was beaten
+        self.challenge = challenges.FIRST        # a letter from challenges.json
+        self.deposit_due = 0           # gold to pay before this Shop can be seen
+        self.discount = 0              # the deposit, once paid, until the first upgrade is bought
         self.mode = "T"                # tanks, "P" for planes, "S" for ships or "R" for trains
         self.hull_lost = 0.0           # hits a ship has taken, or carriages a train has lost, and not repaired
         self.rmb = "bomb"
@@ -183,7 +186,12 @@ class Run:
 
     @property
     def enemy_budget(self):
-        return self.enemy_gold + self.levels_completed
+        return self.enemy_gold + self.levels_completed + self.rule("enemy_gold")
+
+    def rule(self, name, number=1):
+        """One of the numbers of a challenge's rule, or 0 if this run doesn't have that rule."""
+        limits = challenges.rule(self.challenge, name)
+        return limits[number - 1] if limits else 0
 
     def count(self, name):
         return self.owned.get(name, 0)
@@ -198,7 +206,11 @@ class Run:
     def cost(self, name):
         u = BY_NAME[name]
         times = {"extra_life": self.extra_lives_bought}
-        return u["cost"] + times.get(name, self.count(name))
+        return u["cost"] + times.get(name, self.count(name)) + ("B" in u["category"] and self.rule("basic_prices"))
+
+    def price(self, name):
+        """Its cost in this Shop, after any deposit. The deposit gives no change."""
+        return max(0, self.cost(name) - self.discount)
 
     def category_weights(self):
         weights = dict.fromkeys(CATEGORIES, 0)
@@ -248,6 +260,7 @@ class Run:
             self.offers[i] = Offer(self.rng.choice(pool)) if pool else None
 
     def open_shop(self):
+        self.deposit_due, self.discount = self.rule("deposit"), 0        # a held Shop needs another
         self.held = int(self.holding)
         if self.holding:
             self.holding = False       # keep what was left last time
@@ -258,18 +271,25 @@ class Run:
 
     def hold(self):
         """Hold this Shop, or change your mind."""
-        if not self.held:
+        if not self.held and not self.deposit_due:
             self.holding = not self.holding
+
+    def pay_deposit(self):
+        """See the Shop. It comes off the first upgrade bought."""
+        if self.deposit_due and self.gold >= self.deposit_due:
+            self.gold -= self.deposit_due
+            self.deposit_due, self.discount = 0, self.deposit_due
 
     def can_buy(self, i):
         o = self.offers[i]
-        return bool(o and not o.sold and self.can_have(o.name) and self.gold >= self.cost(o.name))
+        return bool(o and not o.sold and not self.deposit_due and self.can_have(o.name) and self.gold >= self.price(o.name))
 
     def buy(self, i):
         if not self.can_buy(i):
             return False
         name = self.offers[i].name
-        self.gold -= self.cost(name)
+        self.gold -= self.price(name)
+        self.discount = 0
         self.offers[i].sold = True
         self.gain(name)
         return True
@@ -343,10 +363,10 @@ class Run:
     def reroll_cost(self):
         if self.free_rerolls:
             return limit("free_re_rolls", 2)
-        return limit("cheaper_re_rolls" if self.count("cheaper_re_rolls") else "re_roll")
+        return limit("cheaper_re_rolls" if self.count("cheaper_re_rolls") else "re_roll") + self.rule("basic_prices", 2)
 
     def reroll(self):
-        if not self.count("re_roll") or self.gold < self.reroll_cost():
+        if not self.count("re_roll") or self.deposit_due or self.gold < self.reroll_cost():
             return False
         self.gold -= self.reroll_cost()
         if self.free_rerolls:

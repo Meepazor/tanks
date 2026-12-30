@@ -161,7 +161,7 @@ Some enemies are one of four special types, which move and shoot in their own wa
 - **Heavy** (from Position 5): 15% larger and 45% slower. A steel plate in front of its gun stops every bullet. Its gun turns slowly, so the player can get round the side, bounce a shot in from behind, or use bombs, which ignore the plate
 - **Support** (from Position 4): stays near other enemies and rarely shoots. Every 5 seconds it gives one within 4 tiles a shield that stops one hit, up to 2 at once. Its shields vanish when it is destroyed, and it shoots normally once no other enemies are left
 
-How they are picked:
+How they are picked (Challenge B changes the first Position of the Heavy and the 40%, see 6.2):
 
 - At most 40% of the enemies in a level have a special type, rounded down. Levels with only 2 enemies have none. The final boss's level is the exception, as it has one of each (see 3.3.5)
 - Each of those places has a 75% chance of being used, and there is at most 1 Heavy, 1 Support, 2 Snipers and 2 Rushers in a level
@@ -366,6 +366,25 @@ Every new run starts with the upgrades bought for its mode. In a run:
 - Tank Armor and Friendly tanks can still be lost, but come back at the start of the next run
 - Buying or refunding only affects new runs, not ones in progress
 
+### 6.2 Challenge Levels
+
+After choosing a mode, the player picks a Challenge Level for the run. Each one changes something different about the game, and keeps every change before it, so D has the changes from B, C and D.
+
+- **A:** the normal game
+- **B:** the Heavy can appear from Position 2 instead of 5, and up to 60% of a level's enemies can have a special type instead of 40%
+- **C:** enemies have 3G more to spend on upgrades. The first level's enemies still have none
+- **D:** the three Basic upgrades cost 1G more, and so does each re-roll the player pays for. A free re-roll stays free
+- **E:** each Shop's upgrades are hidden until the player pays a 2G deposit. It comes off the first upgrade they buy there, with no change given, and is lost if they buy none. Repairs, selling and going to Combat don't need it, but re-rolling and holding do. A Shop that was held needs a new deposit
+- **F:** a level that would have X enemies, counting any boss, starts with X - 1 extra basic ones. They have no upgrades or special type, pay no gold, aren't counted in the run's totals, and have the colour of other extra tanks. They must be destroyed as well when the goal is to destroy every enemy
+
+**Unlocking:** A is always open. Beating the final boss on one unlocks the next, for that mode only. Final bosses beaten before there were Challenge Levels count as A, if the run's save recorded them. A locked one says how to unlock it, but not what it changes.
+
+**Mastery:** every Challenge Level of every mode has its own points and upgrades, all starting from 0, and a run only uses and earns its own. Points from before there were Challenge Levels belong to A. The letters on the Mastery screen switch between them.
+
+**Converting:** the player can swap 1 unspent point of all four categories for 1 point of any category on the Challenge Level before or after it in the same mode, if it is unlocked. This can't be undone, although points can be converted back at the same rate.
+
+The map shows the run's Challenge Level, and saved runs and Past Saves show its letter. The rules, their order and numbers are in challenges.json.
+
 ### 7. Sound
 
 Four simple tunes loop during the game: a calm one for the menus, map and Shop, one for combat, a faster one for levels with a boss, and one for the victory screen. M turns music on or off
@@ -391,6 +410,7 @@ The _Past Saves_ menu shows each of these in a set of tiles, with a crown, a gol
 - The total number of boss tanks the player defeated
 - The highest Level Position the player defeated
 - Which final bosses the player defeated, if any
+- The Challenge Level, if it wasn't A
 
 Enemy and boss tanks are counted once per level, when it is first beaten. Tanks created by upgrades are not counted.
 

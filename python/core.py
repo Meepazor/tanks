@@ -4,7 +4,7 @@ import math
 import random
 from collections import deque
 
-from . import SETTINGS, bosses, enemy_types, goals, layouts, terrain, trains
+from . import SETTINGS, bosses, challenges, enemy_types, goals, layouts, terrain, trains
 from .modes import CRAFT, PLANES, SHIPS
 from .upgrades import ACHIEVEMENT_BY_NAME, ELEMENTS, limit, roll_enemy_upgrades
 
@@ -236,9 +236,10 @@ class Level:
     post = None                       # the tile of the base or command post
     spared = 0                        # enemies still standing when it was first beaten
     final = False                     # does it have the final boss, in its own arena?
+    extras = ()                       # tiles of the extra basic enemies that some challenges add
     types = {}                        # shape index -> special type from enemies.json. The rest are basic
 
-    def __init__(self, position, budget=0, categories="", seed=None, mode="T"):
+    def __init__(self, position, budget=0, categories="", seed=None, mode="T", challenge=challenges.FIRST):
         rng = random.Random(seed)
         self.key = rng.random()
         self.position = position
@@ -251,8 +252,10 @@ class Level:
         every = enemy_types.CONFIG["enabled"] and self.final
         if every:                                  # room for the boss and one of each special type
             count = max(count, 1 + len(enemy_types.TYPES))
+        fewer = challenges.rule(challenge, "extra_enemies")
+        self.extras = [None] * max(0, count - fewer[0]) if fewer else []        # their places are chosen by lay_out
         cells = self.lay_out(rng, count)           # first, as it can take the goal away
-        self.types = enemy_types.choose(self.key, position, count, every)
+        self.types = enemy_types.choose(self.key, position, count, every, challenge)
         for i, cell in enumerate(cells):
             boss = has_boss(position) and i == 0
             if boss and self.final:
@@ -271,7 +274,7 @@ class Level:
         self.enemies = [(cell, *enemy[1:]) for cell, enemy in zip(self.lay_out(rng, len(self.enemies)), self.enemies)]
 
     def lay_out(self, rng, count):
-        """Make the walls and choose where the player starts. Returns a tile for each enemy."""
+        """Make the walls and choose where the player and any extra enemies start. Returns a tile for each enemy."""
         position = self.position
         self.grid = Grid(*(arena_tiles if self.final else level_tiles)(position))
         layout = None
@@ -296,19 +299,27 @@ class Level:
             for x, y in drawn.tiles("B"):
                 spot = (x + 0.5) * self.grid.w / drawn.width - 0.5, (y + 0.5) * self.grid.h / drawn.height - 0.5
                 taken = [min(cells, key=lambda c: math.dist(c, spot))]
-        for i in range(len(taken), count):
-            for gap, spread in ((8, 3), (6, 2), (4, 1), (0, 1)):
-                options = [c for c in cells if c != self.player_cell
-                           and math.dist(c, self.player_cell) >= gap
-                           and all(math.dist(c, t) >= spread for t in taken)]
-                if options:
-                    break
-            taken.append(rng.choice(options))
+        while len(taken) < count:
+            taken.append(self.free_tile(cells, taken, rng))
         if self.goal in ("protect", "destroy"):
             self.post = goals.place_post(self, taken, rng)
             if not self.post:
                 self.goal = None
+        cells, used = [c for c in cells if self.grid.is_open(c)], list(taken)       # the base takes up a tile
+        for _ in self.extras:
+            used.append(self.free_tile(cells, used, rng))
+        self.extras = used[len(taken):]
         return taken
+
+    def free_tile(self, cells, taken, rng):
+        """Somewhere for an enemy to start: away from the player and the others if there is room."""
+        for gap, spread in ((8, 3), (6, 2), (4, 1), (0, 1)):
+            options = [c for c in cells if c != self.player_cell
+                       and math.dist(c, self.player_cell) >= gap
+                       and all(math.dist(c, t) >= spread for t in taken)]
+            if options:
+                break
+        return rng.choice(options)
 
 
 class Tank:
@@ -388,7 +399,8 @@ class Tank:
         self.quest = None               # the base, for an enemy that goes after it
         self.guard = None               # the command post, for an enemy that stays near it
         self.decoy = False              # a fake tank, which only stands there
-        self.extra = False              # created by an upgrade, so it has its own colour
+        self.extra = False              # created by an upgrade or a challenge, so it has its own colour
+        self.starter = False            # an extra tank that a challenge puts in the level from the start
         self.armour = total("tank_armor") if armour is None else armour
         self.hull = self.full_hull = float(SHIPS["hits"]) if self.ship else \
             1.0 + trains.carriages_of(self) if self.train else 1.0      # hits it takes, without armour
@@ -641,6 +653,9 @@ class Combat:
             self.tanks_all.append(t)
             for _ in range(ups.get("friendly", 0) * limit("friendly")):
                 self.spawn(t, {"friend": True, "better": ups.get("better_friendlies")})
+        self.starters = [self.spawn(self.originals[-1], {}, cell=cell) for cell in level.extras]
+        for t in self.starters:
+            t.starter = True
         self.friend_links = []
         for record in run.friendlies:
             t = self.spawn(self.player, {"friend": True, "better": run.count("better_friendlies")}, record["armour"])
@@ -718,11 +733,11 @@ class Combat:
                 t.patrol = self.grid.search(here, lambda c: c == goal)
                 t.path = list(t.patrol)
 
-    def spawn(self, parent, extra, armour=0):
-        """A basic tank created by Friendly or Splitting, next to its parent."""
+    def spawn(self, parent, extra, armour=0, cell=None):
+        """A basic tank created by Friendly or Splitting, next to its parent, or by a challenge, at `cell`."""
         used = {cell_of(*part) for t in self.tanks_all if t.alive for part in t.parts()}
-        here = cell_of(parent.x, parent.y)
-        path = self.grid.search(here, lambda c: c not in used and c not in self.grid.ice)
+        here = cell or cell_of(parent.x, parent.y)
+        path = self.grid.search(here, lambda c: c not in used and (c == cell or c not in self.grid.ice))
         x, y = centre(path[-1]) if path else (parent.x, parent.y)
         ups = {"faster_shots": 1, "faster_tank": 1} if extra.get("better") else {}
         if extra.get("better") and parent.team == 1:

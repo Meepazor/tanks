@@ -41,9 +41,17 @@
     "title": "Choose your mode",
     "about_tanks": "The place to start. Drive in any direction, and aim anywhere",
     "mastery_upgrades": "Upgrades: {count}",
+    "challenges": "Challenges {count}/{total}",
     "click_or_press": "Click or press {key}",
     "unlock_now": "Unlock Now",
     "locked": "Locked"
+  },
+  "challenge": {
+    "name": "Challenge {letter}",
+    "title": "Choose a challenge",
+    "about": "Each keeps every change before it. Click one or press 1 to {count}",
+    "locked": "Locked. Beat the final boss at Position {position} on Challenge {letter}",
+    "hint": "Beat the final boss at Position {position} to unlock Challenge {letter}"
   },
   "unlock": {
     "how": "Beat a boss from every path in one {craft} run",
@@ -68,7 +76,8 @@
       "tanks": "Enemy Tanks Defeated",
       "bosses": "Boss Tanks Defeated",
       "highest": "Highest Position Beaten",
-      "finals": "Final Boss Beaten"
+      "finals": "Final Boss Beaten",
+      "challenge": "Challenge Level"
     }
   },
   "delete": {
@@ -143,6 +152,15 @@
   "mastery": {
     "about": "Earned from bosses in {craft} runs, which start with what you buy",
     "yours": "Yours {count}",
+    "challenge": "Challenge",
+    "convert": "Convert points",
+    "stop_converting": "Upgrades",
+    "convert_title": "Convert points",
+    "about_convert": "Swap {cost} of every path's points from Challenge {here} for 1 point of your choice on Challenge {there}. You don't get them back",
+    "convert_to": "To {letter}",
+    "convert_get": "+1 {path} (has {have})",
+    "convert_times": "Times you can do this: {count}",
+    "convert_none": "You need {cost} unspent point of every path",
     "nothing_bought": "Nothing bought yet",
     "run_in_progress": "A run in progress keeps the upgrades it started with",
     "needs": "Needs {names}",
@@ -204,6 +222,7 @@
     "named_final": "Position {position} - Final Boss: {name}",
     "locked": "Locked: beat the other level leading here",
     "enemies": "{count} enemy tanks",
+    "extras": "{count} extra, which pay no gold",
     "types": "Including {types}",
     "beaten": "Beaten - replay for new achievements",
     "boss_upgrades": "Boss: {upgrades}",
@@ -227,6 +246,7 @@
     "your_tank": "Your tank",
     "friendly_tank": "Friendly tank",
     "extra_tank": "Extra enemy tank",
+    "extras": "Extra x{count}: No upgrades, and they pay no gold",
     "about_boss": "Boss: takes {hits} hits, plus any armor. {attack}",
     "about_final": "Final boss. {effect}.",
     "earned_here": "{name} - earned here"
@@ -234,6 +254,10 @@
   "shop": {
     "title": "Shop",
     "to_preview": "Preview",
+    "deposit_title": "This Shop needs a deposit",
+    "about_deposit": "Pay {cost} to see what it sells. That comes off the first upgrade you buy, but you lose it if you buy none. Or go straight to Combat for free",
+    "pay_deposit": "Pay {cost}",
+    "need_deposit": "You need {cost}",
     "bought": "Bought",
     "unlocked": "Unlocked: {names}",
     "need_gold": "{cost}G - need gold",
@@ -340,6 +364,8 @@
     "keys": "Enter: menu"
   },
   "problems": {
+    "challenge_letter": "{file}: each level needs its own letter",
+    "challenge_rule": "{file}: {name} isn't a rule. The rules are {known}",
     "upgrade_limits": "{file}: {name} needs {needed} limits, numbered from 1",
     "upgrade_modes": "{file}: the modes of {name} can only be T (tanks), P (planes), S (ships) and R (trains)",
     "colour": "{file}: {name} needs three whole numbers from 0 to 255",

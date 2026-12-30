@@ -292,7 +292,7 @@ def drop_small(combat, tank):
 def call_small(combat, tank, dt):
     """The final Mother Tank calls for help, up to a number of small tanks at once."""
     tank.calls -= dt
-    if tank.calls <= 0 and sum(t.extra and t.team == tank.team for t in combat.tanks) < final_limit("mother_tank", 2):
+    if tank.calls <= 0 and sum(t.extra and not t.starter and t.team == tank.team for t in combat.tanks) < final_limit("mother_tank", 2):
         drop_small(combat, tank)
         combat.events.append(("warn", tank.x, tank.y))
         tank.calls = final_limit("mother_tank")

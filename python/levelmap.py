@@ -2,6 +2,7 @@
 import math
 import random
 
+from . import challenges
 from .core import CFG, Level, has_boss, is_final
 from .upgrades import CATEGORIES
 
@@ -30,9 +31,10 @@ class Node:
 
 
 class LevelMap:
-    def __init__(self, budget=0, seed=None, mode="T"):
+    def __init__(self, budget=0, seed=None, mode="T", challenge=challenges.FIRST):
         self.rng = random.Random(seed)
         self.mode = mode           # enemies only get upgrades that are for this mode
+        self.challenge = challenge
         self.nodes = []                # a node's uid is its index here
         self.rings = []                # uids in order around the circle, one list per Position
         self.start = self.add(0, 0.0, [])
@@ -98,7 +100,7 @@ class LevelMap:
     # ---- playing ----
     def reveal(self, node, budget):
         """Create the level: its walls, enemies and their upgrades are fixed from now on."""
-        node.level = Level(node.position, budget, node.categories, self.rng.random(), self.mode)
+        node.level = Level(node.position, budget, node.categories, self.rng.random(), self.mode, self.challenge)
 
     def new_walls(self, node):
         """Scout: lay the level out again with the same enemies."""

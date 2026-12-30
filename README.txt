@@ -24,6 +24,9 @@ Planes:     a second mode, unlocked by beating a boss from each category in one 
             delete that file to lock it again
 Mastery:    beating a boss level for the first time in a run earns 1 point for each of its paths. Spend them from the
             menu on upgrades that new runs start with, or refund them. Each mode has its own points and upgrades. Kept in saves/mastery.json; delete it to start again
+Challenges: each mode has six levels, A to F, and each keeps the changes of the ones before it. Beating the final boss unlocks the next one
+            in that mode. Each has its own Mastery. Convert points on the Mastery screen swaps 1 of all four paths for 1 of your choice on
+            the challenge before or after. Kept in saves/unlocks.json
 Map:        click a level, drag to move, wheel to zoom. ? marks a level where two paths
             merge and only one of them has been beaten. Esc in the preview goes back.
 Goals:      a flag on the map marks a level that is won some other way than destroying every enemy. Hover over it, or over
@@ -79,6 +82,12 @@ settings/
         limits: sniper - seconds of warning, seconds the line holds still, distance it keeps in tiles
                 rusher - most tiles it shoots from, tiles it backs off at, seconds it backs off for
                 heavy - width of its plate in degrees     support - seconds between shields, reach in tiles, most at once
+    challenges.json    the Challenge Levels. Changes to B, C and F only affect levels revealed afterwards
+        unlock_all: true opens every challenge in every mode, for testing     convert_cost: points of each path that a conversion takes
+        levels: in order, from the easiest. Swap the "rule", "description" and "limits" of two lines to change the order of the rules
+        limits: special_enemies - first Position for the Heavy, most special enemies as a %     enemy_gold - extra gold for upgrades
+                basic_prices - gold added to Basic upgrades, and to each paid re-roll     deposit - gold to see each Shop
+                extra_enemies - how many fewer extra enemies than usual ones
     bosses.json        the four bosses: names, descriptions and limits (the numbers they use)
         minelayer: seconds between mines, most mines, seconds to arm, trigger distance in tiles, seconds to explode
         mortar: shells, seconds between volleys, seconds in the air, blast in tiles, spread in tiles
@@ -147,6 +156,7 @@ python/
     gfx.py       retro pixel look       toy.py       toy box look (chosen on the menu)
     canvas.py    fits the screens to the window's size
     modes.py     the other modes' settings, words and unlocks    mastery.py  points kept between runs
+    challenges.py  the Challenge Levels' rules
     goals.py     level goals other than destroying every enemy
     enemy_types.py  the Sniper, Rusher, Heavy and Support     toy_types.py  their toy box look
     trains.py    how trains move and their carriages

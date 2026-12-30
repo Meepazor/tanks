@@ -4,7 +4,7 @@ The numbers are in planes.json, ships.json and trains.json. A mode is one letter
 import json
 import re
 
-from . import SETTINGS
+from . import SETTINGS, challenges
 from .wording import phrase
 
 PLANES = json.loads((SETTINGS / "planes.json").read_text(encoding="utf-8"))
@@ -40,10 +40,15 @@ class Unlocks:
 
     def __init__(self):
         self.planes = self.ships = self.trains = False       # nothing unlocked yet
+        self.beaten = {}                  # mode -> the hardest challenge whose final boss has been beaten
+        self.new = True                   # has the file never kept track of challenges?
         try:
             found = json.loads(self.file.read_text(encoding="utf-8"))
             self.planes, self.ships = found.get("planes") is True, found.get("ships") is True
             self.trains = found.get("trains") is True
+            if "challenges_beaten" in found:
+                self.new = False
+                self.beaten = {m: c for m, c in found["challenges_beaten"].items() if m in tuple(MODES) and c in tuple(challenges.LETTERS)}
         except (OSError, ValueError, AttributeError):
             pass
 
@@ -57,9 +62,30 @@ class Unlocks:
 
     def unlock(self, mode):
         setattr(self, {"P": "planes", "S": "ships", "R": "trains"}[mode], True)
+        self.save()
+
+    def challenges(self, mode):
+        """The letters of the challenges that can be played in a mode."""
+        if challenges.CONFIG["unlock_all"]:
+            return challenges.LETTERS
+        return challenges.LETTERS[:challenges.LETTERS.index(self.beaten[mode]) + 2] if mode in self.beaten else challenges.FIRST
+
+    def has_beaten(self, mode, challenge):
+        return mode in self.beaten and challenges.LETTERS.index(challenge) <= challenges.LETTERS.index(self.beaten[mode])
+
+    def beat_final(self, mode, challenge):
+        """Beating a final boss. Returns the challenge this unlocks, or ""."""
+        before = self.challenges(mode)
+        if not self.has_beaten(mode, challenge):
+            self.beaten[mode] = challenge
+            self.save()
+        return self.challenges(mode)[len(before):][-1:]
+
+    def save(self):
+        self.new = False
         try:
             self.file.parent.mkdir(parents=True, exist_ok=True)
-            self.file.write_text(json.dumps({"planes": self.planes, "ships": self.ships, "trains": self.trains}, indent=2),
-                                 encoding="utf-8")
+            self.file.write_text(json.dumps({"planes": self.planes, "ships": self.ships, "trains": self.trains,
+                                             "challenges_beaten": self.beaten}, indent=2), encoding="utf-8")
         except OSError:
             pass                          # it still works until the game is closed
