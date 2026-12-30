@@ -3,4 +3,5 @@ requirements/
 __pycache__/
 CLAUDE.md
 python_guide/
+_archive/
 *.md

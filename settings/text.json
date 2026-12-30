@@ -34,8 +34,7 @@
     "no_saves": "No active runs...",
     "save_line": "Lives {lives}   Gold {gold}   Levels beaten {levels}",
     "unreadable": "This save cannot be read",
-    "load": "Load",
-    "looks": {"retro": "Retro", "toy": "Toy"}
+    "load": "Load"
   },
   "choose": {
     "title": "Choose your mode",
@@ -62,6 +61,20 @@
     "none_yet": "none yet",
     "unlocked": "You unlocked {mode}!",
     "try_it": "Choose 'New Run' on the menu to try them"
+  },
+  "records": {
+    "title": "Records",
+    "kinds": {
+      "position": "Deepest Position",
+      "gold": "Most gold earned",
+      "time": "Fastest victory"
+    },
+    "position": "Position {position}",
+    "nothing": "None yet",
+    "beaten": "New record! {records}",
+    "several": "New records! {records}",
+    "about": "Set when a run ends. Victories are timed in combat only",
+    "test_keys": "Runs that use a test key can't set records"
   },
   "past": {
     "empty": "Runs you lose or finish are kept here",
@@ -324,6 +337,31 @@
   "died": {
     "base": "Base destroyed",
     "tank": "Tank destroyed",
+    "by": "Destroyed by {who}",
+    "by_weapon": "Destroyed by {who}'s {weapon}",
+    "by_own": "Destroyed by your own {weapon}",
+    "by_friendly": "Destroyed by a friendly tank's {weapon}",
+    "by_barrel": "Destroyed by {weapon}",
+    "by_enemy_barrel": "Destroyed by {weapon} set off by {who}",
+    "one_upgrade": "{count} upgrade",
+    "upgrades": "{count} upgrades",
+    "a": "a {name}",
+    "an": "an {name}",
+    "the": "the {name}",
+    "weapons": {
+      "bullet": "bullet",
+      "big_bullet": "Big Bullet",
+      "bomb": "bomb",
+      "mine": "mine",
+      "shell": "shell",
+      "fire": "fire",
+      "charge": "charge",
+      "wall": "pushed wall",
+      "lightning": "lightning",
+      "barrels": "an explosive barrel",
+      "sea_mines": "a sea mine",
+      "fuel_wagons": "a fuel wagon"
+    },
     "lives_left": "{lives} lives left",
     "one_life_left": "1 life left",
     "keys": "Enter: try again"
@@ -350,8 +388,11 @@
       "gold": "Total gold earned",
       "tanks": "Enemy tanks defeated",
       "bosses": "Boss tanks defeated",
-      "lives": "Lives left"
+      "lives": "Lives left",
+      "time": "Time in combat"
     },
+    "not_timed": "Not timed",
+    "fastest": "New record time!",
     "carry_on": "Carry on",
     "finish": "Finish run",
     "question": "Finish this run?",

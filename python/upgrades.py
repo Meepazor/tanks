@@ -181,6 +181,8 @@ class Run:
         self.rmb = "bomb"
         self.element = None            # "fire", "frost" or "lightning", once one is owned
         self.shift = None              # one of SHIFT_UPGRADES, once one is owned
+        self.seconds = 0.0             # spent in combat, for the fastest victory
+        self.tested = 0                # 1 once a test key has been used, as the run can't set records
         self.beaten = set()
         self.earned_achievements = {}  # level key -> set of achievement names
 

@@ -14,6 +14,6 @@
   "repair_cost": 1,
   "max_bullets": 2,
   "enemy_turn_degrees": 0,
-  "unlock_button": true,
+  "unlock_button": false,
   "words": {"tank": "train"}
 }

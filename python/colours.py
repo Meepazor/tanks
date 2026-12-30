@@ -1,4 +1,4 @@
-"""The colours that aren't in another file, from colours.json. BOTH["gear"] is the gear's colour in both looks."""
+"""The colours that aren't in another file, from colours.json. BOTH["gear"] is the gear's colour."""
 import json
 
 from . import SETTINGS
@@ -28,4 +28,4 @@ try:
 except ValueError as error:               # say which file has the typing mistake
     raise ValueError(f"{FILE}: {error}") from None
 
-MENUS, BOTH, RETRO, TOY = (group(name) for name in ("menus", "both", "retro", "toy"))
+MENUS, BOTH, RETRO = (group(name) for name in ("menus", "both", "retro"))      # TOY and "toy" are in _archive/toy

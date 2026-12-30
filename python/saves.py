@@ -18,8 +18,9 @@ FOLDER = GAME / "saves"    # runs in progress; lost runs go in saves/past
 VERSION = 1
 RUN_NUMBERS = {"gold": float, "total_gold": float, "lives": int, "enemy_gold": int, "levels_completed": int,
                "held": int, "extra_lives_bought": int, "free_rerolls": int, "scouted": int,
-               "lost_armor": int, "lost_friendlies": int, "hull_lost": float, "deposit_due": float, "discount": float}
-NEWER_NUMBERS = ("held", "scouted", "lost_armor", "lost_friendlies", "hull_lost", "deposit_due", "discount")     # missing from older saves, where they are 0
+               "lost_armor": int, "lost_friendlies": int, "hull_lost": float, "deposit_due": float, "discount": float,
+               "seconds": float, "tested": int}
+NEWER_NUMBERS = ("held", "scouted", "lost_armor", "lost_friendlies", "hull_lost", "deposit_due", "discount", "tested")     # missing from older saves, where they are 0
 # upgrades since taken out of the game -> the gold a run in progress gets back for each
 RETIRED = {"even_cheaper_re_rolls": 4, "shorter_fuse": 3, "town_destruction": 4}
 DAMAGED = (ET.ParseError, LookupError, ValueError, TypeError, AttributeError, ArithmeticError, OSError)
@@ -207,7 +208,7 @@ def write_run(root, run):
 def read_run(e):
     run = Run(0)
     for k, kind in RUN_NUMBERS.items():
-        setattr(run, k, kind(e.get(k, "0" if k in NEWER_NUMBERS else None)))
+        setattr(run, k, kind(e.get(k, "0" if k in NEWER_NUMBERS else "inf" if k == "seconds" else None)))      # inf: not timed
     run.mode, run.challenge = read_mode(e), read_challenge(e)
     run.rng = random.Random(int(e.get("seed")))
     run.holding = e.get("holding") == "1"

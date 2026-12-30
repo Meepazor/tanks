@@ -70,36 +70,5 @@
     "shock_wave": [150, 230, 255],
     "blast_outside": [255, 110, 40],
     "blast_inside": [255, 220, 80]
-  },
-
-  "toy": {
-    "outline": [38, 40, 52],
-    "block_shadow": [120, 120, 120],
-    "plane_badge": [255, 255, 255],
-    "turret_shine": [255, 255, 255],
-    "sniper_lens": [235, 60, 70],
-    "bounce_pad_ring": [255, 255, 255],
-    "armor": [225, 232, 244],
-    "shield": [120, 220, 255],
-    "shield_edge": [200, 244, 255],
-    "protected": [255, 214, 90],
-    "stun_stars": [255, 232, 110],
-    "frozen_ground": [170, 225, 255],
-    "oil": [52, 46, 66],
-    "scrap": [180, 188, 204],
-    "scrap_shine": [235, 240, 250],
-    "bomb": [68, 70, 92],
-    "bomb_flash": [255, 232, 110],
-    "bomb_shine": [235, 238, 255],
-    "bomb_fuse": [255, 170, 50],
-    "barrel_flash": [255, 240, 150],
-    "mine_light_on": [255, 60, 60],
-    "mine_light_off": [130, 50, 50],
-    "sniper_aim": [255, 50, 60],
-    "grapple": [70, 66, 84],
-    "bullet_shine": [245, 248, 255],
-    "shock_wave": [190, 240, 255],
-    "blast_outside": [255, 130, 50],
-    "blast_inside": [255, 230, 110]
   }
 }

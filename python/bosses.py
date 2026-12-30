@@ -185,7 +185,7 @@ def update_shells(combat, dt):
                 t.shield = None
                 if covered:
                     continue
-            combat.damage(t, shell.owner, bomb=True)
+            combat.damage(t, shell.owner, bomb=True, cause="shell")
 
 
 def update_fires(combat, dt):
@@ -197,7 +197,7 @@ def update_fires(combat, dt):
                 if t.shield:
                     t.shield = None
                 else:
-                    combat.damage(t, fire[4], bomb=True)
+                    combat.damage(t, fire[4], bomb=True, cause="fire")
                 t.protect = max(t.protect, 1.0)
     combat.fires = [fire for fire in combat.fires if fire[3] > 0]
 
@@ -247,7 +247,7 @@ def ram(combat, tank, dt):
             if ahead.shield:             # a shield stops it dead
                 ahead.shield = None
             else:
-                combat.damage(ahead, tank)
+                combat.damage(ahead, tank, cause="charge")
         crash(combat, tank)
         return True
     tank.x, tank.y, tank.moving = x, y, True

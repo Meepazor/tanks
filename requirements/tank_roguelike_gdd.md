@@ -154,7 +154,7 @@ For each movement style, enemies take the straightest clear route, cutting corne
 
 #### Enemy types
 
-Some enemies are one of four special types, which move and shoot in their own way in all three modes. Each has its own shape in both visual styles, on top of its usual colour:
+Some enemies are one of four special types, which move and shoot in their own way in all three modes. Each has its own shape, on top of its usual colour:
 
 - **Sniper** (from Position 2): keeps at least 5 tiles away. A red line shows its aim for 1 second, then it fires one bullet at 200% speed. The line stops following the player for the last 0.35 seconds, so they can dodge by changing direction
 - **Rusher** (from Position 2): 10% smaller and 45% faster. It heads straight for the player and only shoots within 4 tiles, but reloads faster
@@ -328,7 +328,7 @@ Other controls may be unlocked by upgrades, in which case the control is display
 
 UI will be fairly simple and the tanks will be a very simple design, stylised very lightly on _Wii Tanks_, but not enough that it just looks like _Wii Tanks_.
 
-A switch at the top of the start menu picks the visual style: _Retro pixel_ or _Toy box_. It is remembered, and applies to the whole game, including saved runs.
+The visual style is _Retro pixel_. A second style, _Toy box_, was archived on 30 December 2026.
 
 _New run_ is a large button across the start menu. It opens the _Choose your mode_ page, with a card for each of Tanks, Planes, Ships and Trains. A locked mode's card shows only a question mark and how to unlock it, not its name or icons. The text is the same for Planes and Ships, "Beat a boss from every path in one ... run", with _tank_ for Planes and _plane_ for Ships (or _???_ until Planes is unlocked). For Trains it is "Beat the final boss at Position 12 in any mode".
 
@@ -391,6 +391,12 @@ Four simple tunes loop during the game: a calm one for the menus, map and Shop, 
 
 Bullets make little explosions sounds when they fire or hit something Clicking items in the menus, map or shop make little click sounds Bombs make the same click sound when they're placed Bombs make larger explosion sounds when they explode Tanks make larger explosion sounds when they are destroyed Tanks make little track movement while they move
 
+### 7.1 What Destroyed the Player
+
+After losing a life, and on the _You lose_ screen, the game names the enemy that destroyed the player, such as "Destroyed by a Sniper". It also says what it used if that wasn't a normal bullet: a Big Bullet, bomb, mine, mortar shell, fire, lightning, a charge, a pushed wall or a barrel. The player's own bullets, bombs and barrels are named too. If the level's base was destroyed, it names whoever destroyed the base.
+
+The player's tank is shown on the left and the enemy on the right, in its own colour and shape, with how many upgrades each has. Hovering over either one lists the upgrades' names, each on its own line. If the player destroyed themself, only their own tank is shown.
+
 ### 8. Game Save
 
 Progress is autosaved at the start of each Shop, when they win a level (including replays) or when they lose a life. If the player exits during Combat, the run goes back to the last autosave and no life is lost. The data is saved in an XML and can be picked up later if the player exits the game. The autosave is named using the time and date the round was started and when opening the game the player can load a save, delete a save, or start a new one.
@@ -413,6 +419,15 @@ The _Past Saves_ menu shows each of these in a set of tiles, with a crown, a gol
 - The Challenge Level, if it wasn't A
 
 Enemy and boss tanks are counted once per level, when it is first beaten. Tanks created by upgrades are not counted.
+
+### 8.1 Records
+
+A _Records_ page, opened from Past Saves, shows three records for each mode, and the Challenge Level each was set on if it wasn't A:
+
+- **Deepest Position** beaten in one run, and **most gold** earned in one run. These are set when a run is lost or finished
+- **Fastest victory**: the time spent in Combat before the first final boss of a run was beaten. The map, Shop and previews don't count. This is set on the victory screen
+
+"New record!" shows on the _You lose_, victory or finished run screen when an earlier record is beaten. The first run in a mode has nothing to beat, so it only sets the record. Runs that use a test key can't set records. Records are kept in saves/records.json, and Position and gold started with the best of the existing Past Saves.
 
 While a Save needs to contain information about the maps and tanks, a Past Save does not
 

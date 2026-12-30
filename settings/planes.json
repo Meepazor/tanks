@@ -8,6 +8,6 @@
   },
   "enemy_turn_degrees": 540,
   "ignores": ["ice", "water"],
-  "unlock_button": true,
+  "unlock_button": false,
   "words": {"tank": "plane", "driving": "flying", "drives": "flies", "drive": "fly"}
 }

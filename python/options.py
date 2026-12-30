@@ -11,7 +11,7 @@ class Options:
         self.music_on, self.fullscreen = True, bool(CFG["fullscreen"])
         self.shake = True                 # screen shake
         self.plane_controls = "bank"      # or "slip", from planes.json
-        self.look = "retro"               # or "toy"
+        # self.look = "retro"             # or "toy", which is in _archive/toy
         try:
             found = json.loads(self.file.read_text(encoding="utf-8"))
             for name, value in vars(self).copy().items():
@@ -19,8 +19,8 @@ class Options:
                 if isinstance(value, bool):
                     setattr(self, name, bool(new))
                 elif isinstance(value, str):
-                    known = PLANES["controls"] if name == "plane_controls" else ("retro", "toy")
-                    new = new.split()[0].lower()         # the look used to be saved as its full name
+                    known = PLANES["controls"]           # if name == "plane_controls" else ("retro", "toy")
+                    # new = new.split()[0].lower()       # the look used to be saved as its full name
                     setattr(self, name, new if new in known else value)
                 else:
                     setattr(self, name, max(0.0, min(1.0, float(new))))

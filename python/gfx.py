@@ -391,14 +391,6 @@ def post_marks(art, post):
 GEAR = BOTH["gear"]
 
 
-def gear_marks(gear, time):
-    """A slowly turning gear, as (colour, x, y, radius) in game units."""
-    x, y = gear
-    teeth = [(x + math.cos(a) * 11, y + math.sin(a) * 11) for a in (time * 0.8 + i * math.tau / 8 for i in range(8))]
-    return ([(COLOURS["o"], tx, ty, 5) for tx, ty in teeth] + [(COLOURS["o"], x, y, 12)]
-            + [(GEAR, tx, ty, 3) for tx, ty in teeth] + [(GEAR, x, y, 10), (COLOURS["o"], x, y, 4)])
-
-
 def charge_path(combat, tank):
     """Points along the way a Ram is about to charge, or none."""
     if not tank.charge or tank.charge[1] <= 0:
@@ -421,7 +413,7 @@ def shell_at(shell):
 
 
 class PixelStyle:
-    """Everything that makes the retro pixel look. toy.py has the same methods."""
+    """Everything that makes the retro pixel look. A style in _archive/toy has the same methods."""
     name = "retro"
     U = TILE / 16                    # game units covered by one art pixel
 

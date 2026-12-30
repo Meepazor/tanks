@@ -5,12 +5,14 @@ Run:    python main.py
 
 Screen:     F11 or Alt+Enter switches fullscreen, and the game remembers it. Retro pixel is sharpest at 960x720, 1920x1080, 2560x1440 and 3840x2160.
 Music:      M turns it on or off. There are four tunes: menus, combat, bosses and victory.
-Options:    volumes, music, screen shake, fullscreen and plane controls, from the menu or while paused. They are kept in saves/options.json with the look,
+Options:    volumes, music, screen shake, fullscreen and plane controls, from the menu or while paused. They are kept in saves/options.json,
             which then replaces "volume", "music_volume" and "fullscreen" in settings/settings.json.
 Menu:       New run picks a mode: tanks, planes or ships. You can also load or delete a saved run, look at Past Saves (lost or finished runs), play the
-            tutorial, see the controls, or switch between the Retro and Toy looks at the top right
+            tutorial, or see the controls
 Saving:     automatic at the start of each shop and whenever a level is won or a life is lost.
             Quitting during combat goes back to the last of these. Files are in saves/.
+Records:    a button on Past Saves shows the deepest Position, most gold and fastest victory (time in combat) in each mode. They are in
+            saves/records.json. Runs that use a test key can't set records.
 Closing:    the X at the top right of every screen, which asks first. During combat, pause with ESC to see it. Closing in the
             shop also keeps anything you bought there.
 Flow:       map -> level preview -> shop -> combat -> rewards -> map
@@ -64,7 +66,7 @@ settings/
         extra_hits: added to the hits of the base or command post last, whatever the Position or mode
         guard_tiles: how close the guards stay to the command post
     colours.json       colours that aren't in another file, as red, green and blue from 0 to 255. A missing one shows as bright pink
-        menus: text, warnings and Shop cards     both: used by both looks     retro, toy: that look only
+        menus: text, warnings and Shop cards     both, retro: tanks, bullets and effects during combat
     tanks.json         colours and shapes. category_colours are the four paths' colours on the map, Shop and Mastery screens
     upgrades.json      every upgrade: cost, category, modes, requirements, enemy_weight, limits
         modes: which modes it is in: "T" for tanks, "P" for planes, "S" for ships, "R" for trains, or several, as in "TPSR". "" turns it off
@@ -153,12 +155,12 @@ settings/
 python/
     core.py      combat and AI          upgrades.py  shop and rewards
     levelmap.py  the branching level map    saves.py  save files and Past Saves
-    gfx.py       retro pixel look       toy.py       toy box look (chosen on the menu)
+    gfx.py       draws the retro pixel look (the old toy look is in _archive/toy, which the game doesn't use)
     canvas.py    fits the screens to the window's size
     modes.py     the other modes' settings, words and unlocks    mastery.py  points kept between runs
-    challenges.py  the Challenge Levels' rules
+    challenges.py  the Challenge Levels' rules              records.py   the best runs in each mode
     goals.py     level goals other than destroying every enemy
-    enemy_types.py  the Sniper, Rusher, Heavy and Support     toy_types.py  their toy box look
+    enemy_types.py  the Sniper, Rusher, Heavy and Support
     trains.py    how trains move and their carriages
     layouts.py   reads the wall layouts and arenas, and builds levels from them
     terrain.py   places ice, water, barrels and jump pads

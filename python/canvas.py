@@ -40,10 +40,11 @@ class Canvas:
     def frame(self, colour, rect, width):
         pygame.draw.rect(self.surface, colour, self.box(rect), max(1, round(width * self.scale)))
 
-    def blit(self, img, x, y):
-        """Images are already at screen resolution; only their position is scaled."""
+    def blit(self, img, x, y, nudge=0):
+        """Images are already at screen resolution; only their position is scaled.
+        `nudge` moves the image down and right by whole screen pixels."""
         x, y = self.at(x, y)
-        self.surface.blit(img, (round(x), round(y)))
+        self.surface.blit(img, (round(x) + nudge, round(y) + nudge))
 
     def blit_centred(self, img, x, y):
         x, y = self.at(x, y)

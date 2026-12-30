@@ -19,8 +19,9 @@ from python.effects import Effects
 from python.levelmap import LevelMap
 from python.mastery import CHOICES, AllMastery, key as mastery_key
 from python.options import Options
+from python.records import KINDS, Records
 from python.modes import ABOUT, CRAFT, CRAFT_NAMES, MODE_NAMES, PICTURES, PLANES, UNLOCKS, Unlocks, reword
-from python.toy import ToyStyle
+# from python.toy import ToyStyle        # the Toy look is in _archive/toy
 from python.tutorial import STAGES, Stage
 from python.upgrades import (ACHIEVEMENTS, BY_ID, BY_NAME, CATEGORY_NAMES, MODES, REPAIRS, UPGRADES, Run, available, cats,
                              achievement_group, describe, for_mode, limit, most_copies, repeatable, requirements_met, roman)
@@ -34,7 +35,8 @@ ACHIEVEMENT_NAMES = {a["internal_name"]: a["name"] for a in ACHIEVEMENTS}
 ACHIEVEMENT_TEXT = {a["internal_name"]: describe(a) for a in ACHIEVEMENTS}
 RING_GAP, NODE_SIZE = 120, 24          # map distances before zooming
 SAVES_PER_PAGE, PAST_PER_PAGE = 5, 9
-MENU_STATES = ("menu", "past", "past_detail", "choose", "challenge", "options", "controls", "learned", "mastery")
+SIDE = 190                 # the width kept for the tank at each side of the losing screens
+MENU_STATES = ("menu", "past", "records", "past_detail", "choose", "challenge", "options", "controls", "learned", "mastery")
 OWNED_PER_PAGE = 21                    # upgrades listed in the shop: 7 rows of 3
 MASTERY_PER_PAGE = 28                  # and on the Mastery screen: 14 rows of 2
 
@@ -75,6 +77,12 @@ def upgrade_label(name, n, mode="T"):
     return shown + (f" {roman(min(n, 10))}" if n > 1 else "")
 
 
+def clock(seconds):
+    """'14:32', or '1:02:05'."""
+    minutes, seconds = divmod(int(seconds), 60)
+    return f"{minutes // 60}:{minutes % 60:02}:{seconds:02}" if minutes >= 60 else f"{minutes}:{seconds:02}"
+
+
 def when(started):
     return started.strftime("%d %b %Y  %H:%M")
 
@@ -85,6 +93,8 @@ class Game:
         pygame.init()
         pygame.display.set_caption(phrase("general.title"))
         self.options, self.unlocks, self.masteries = Options(), Unlocks(), AllMastery()
+        self.records = Records()
+        self.new_records = []             # kinds of record that the run or victory being shown has beaten
         self.mastery_mode = "T"           # whose Mastery is shown: the last mode played, or the one picked there
         self.mastery_challenge = challenges.FIRST        # and which Challenge Level's
         self.converting = None            # the Challenge Level that Mastery is being converted to
@@ -93,8 +103,8 @@ class Game:
             self.count_old_victories()
         self.fullscreen, self.window_size = self.options.fullscreen, CFG["window"]
         self.open_window()
-        self.styles = [gfx.PixelStyle(ART), ToyStyle(ART)]
-        self.style = next(s for s in self.styles if s.name == self.options.look)
+        self.styles = [gfx.PixelStyle(ART)]      # , ToyStyle(ART)]
+        self.style = self.styles[0]      # always Retro. It was: next(s for s in self.styles if s.name == self.options.look)
         self.audio = Audio(self.options)
         self.tutorial = None              # the Stage being played, during the tutorial
         self.back = "menu"                # where Options and Controls go back to
@@ -282,10 +292,10 @@ class Game:
             return getattr(self.style, name)
         raise AttributeError(name)
 
-    def choose_style(self, style):
-        """The look of the whole game, which is remembered."""
-        self.style, self.options.look = style, style.name
-        self.options.save()
+    # def choose_style(self, style):
+    #     """The look of the whole game, which is remembered."""
+    #     self.style, self.options.look = style, style.name
+    #     self.options.save()
 
     # ---- menu and saves ----
     def open_menu(self, page=0):
@@ -313,7 +323,7 @@ class Game:
         (self.open_past if past else self.open_menu)(self.page)
 
     def show_past(self, past_save):
-        self.past_shown = past_save
+        self.past_shown, self.new_records = past_save, []
         self.state = "past_detail"
 
     def as_save(self, in_shop=False):
@@ -357,10 +367,12 @@ class Game:
         except OSError:
             self.save_failed = True       # the run carries on, so nothing is lost
             return
+        found = self.offer_records()
         self.open_past()
         past = dict(self.past).get(self.save_name)
         if past:
             self.show_past(past)
+            self.new_records = found
 
     # ---- closing the game ----
     def ask_close(self):
@@ -407,6 +419,16 @@ class Game:
             return ""
         self.masteries[mastery_key(self.run_state.mode, self.run_state.challenge)].earn(node.categories, CFG["mastery_per_boss"])
         return node.categories
+
+    def offer_records(self, **values):
+        """See whether the run has set any records: by default, the ones that are settled when it ends."""
+        run = self.run_state
+        if run.tested:
+            return []
+        return self.records.offer(run.mode, run.challenge, **(values or {"position": self.map.totals()[3], "gold": run.total_gold}))
+
+    def record_value(self, kind, value):
+        return phrase("records.position", position=value) if kind == "position" else gold_amount(value) if kind == "gold" else clock(value)
 
     def unlock_challenge(self, node):
         """Beating a final boss unlocks the mode's next Challenge Level. Returns its letter, or "" if it isn't new."""
@@ -507,6 +529,7 @@ class Game:
             # after the rewards, so new levels are built from the updated total
             self.revealed = self.map.beat(self.node, run.enemy_budget)
             self.lost = None
+            self.new_records = self.offer_records(time=run.seconds) if self.victory else []
             self.mastered = self.earn_mastery(self.node) if self.first_win else ""
             self.unlocked_now, self.challenge_now = self.unlock_from_run(), self.unlock_challenge(self.node)
         else:
@@ -520,6 +543,7 @@ class Game:
                     self.save_failed = False
                 except OSError:
                     self.save_failed = True
+                self.new_records = self.offer_records()
                 return
         self.autosave()
 
@@ -562,7 +586,7 @@ class Game:
             self.audio.play("click")
             if self.confirm:
                 self.confirm = None
-            elif self.state == "past_detail":
+            elif self.state in ("past_detail", "records"):
                 self.state = "past"
             elif self.state in ("options", "controls"):
                 self.leave_screen()
@@ -634,9 +658,11 @@ class Game:
         run = self.run_state
         if key == pygame.K_g and self.state in ("map", "preview", "shop"):
             run.gold += 10
+            run.tested = 1
         elif self.state == "map" and key == pygame.K_b:       # beat the level under the pointer
             node = self.node_at(self.canvas_point(pygame.mouse.get_pos()))
             if node and self.can_visit(node) and not node.beaten:
+                run.tested, self.new_records = 1, []
                 level, first_final = node.level, node.final and not self.map.finals_beaten()
                 self.rows, self.new_achievements = run.reward(
                     level.key, len(level.enemies), sum(boss for _, _, boss, _ in level.enemies), run.gold, 0, [])
@@ -646,6 +672,7 @@ class Game:
                     self.node, self.level, self.state = node, level, "victory"
                 self.autosave()
         elif self.state == "preview" and not self.node.beaten and key in (pygame.K_t, pygame.K_r):
+            run.tested = 1
             if key == pygame.K_t:
                 run.enemy_gold += 5
             self.map.reveal(self.node, run.enemy_budget)
@@ -751,6 +778,8 @@ class Game:
             self.combat.side = keys[pygame.K_e] - keys[pygame.K_q]
             if self.combat.controls == "slip":       # S does nothing
                 move = move[0], -keys[pygame.K_w]
+        if not self.settled:
+            self.run_state.seconds += dt
         self.combat.update(dt, move, self.world_point(pygame.mouse.get_pos()))
         for name, x, y in self.combat.events:
             self.audio.play(name)
@@ -778,7 +807,8 @@ class Game:
             w, h = font.size(message)
             x, y = x - w / 2, y - h / 2
         if shadow:
-            self.canvas.blit(font.render(message, True, BLACK), x + 2, y + 2)
+            # a whole number of screen pixels, so that every shadow is the same size
+            self.canvas.blit(font.render(message, True, BLACK), x, y, nudge=max(1, round(2 * self.canvas.scale)))
         self.canvas.blit(font.render(message, True, colour), x, y)
 
     def panel(self, rect, fill=None, border=None):
@@ -844,7 +874,7 @@ class Game:
             return phrase("combat.ready" if ready else "combat.used")
 
         if p.train:
-            parts.append(phrase("combat.carriages", left=math.ceil(p.hull) - 1, full=f"{p.full_hull - 1:g}"))
+            parts.append(phrase("combat.carriages", left=max(0, math.ceil(p.hull) - 1), full=f"{p.full_hull - 1:g}"))
         if p.ship:
             parts.append(phrase("combat.hull", left=math.ceil(p.hull), full=f"{p.full_hull:g}"))
         parts.append(phrase("combat.rmb", action=phrase(f"combat.rmb_actions.{action}", left=left.get(action))))
@@ -1083,6 +1113,44 @@ class Game:
         kind = bosses.BY_NAME.get(tank.kind) or enemy_types.BY_NAME.get(tank.type)
         return kind["name"] if kind else phrase("general.enemy_tank")
 
+    def killed_by(self):
+        """'Destroyed by a Sniper', or nothing."""
+        if not self.combat.killer:
+            return ""
+        tank, weapon = self.combat.killer
+        weapon_name = phrase(f"died.weapons.{weapon}")
+        barrel = weapon in ("barrels", "sea_mines", "fuel_wagons")
+        if tank.team == 0:
+            return phrase("died.by_barrel" if barrel else "died.by_own" if tank.player else "died.by_friendly", weapon=weapon_name)
+        name = self.enemy_name(tank)
+        if not tank.kind and not tank.type:           # "an enemy tank", but "a Sniper"
+            name = name[:1].lower() + name[1:]
+        who = phrase("died.the" if tank.final else "died.an" if name[:1].lower() in "aeiou" else "died.a", name=name)
+        return phrase("died.by_enemy_barrel" if barrel else "died.by" if weapon == "bullet" else "died.by_weapon", who=who, weapon=weapon_name)
+
+    def draw_lost(self, title, lines, hint):
+        """The overlay after losing a life. The player's tank is on the left and whatever destroyed it on the right, and each
+        lists its upgrades when it is hovered over."""
+        lines = [part for line in [self.killed_by(), "", *lines] for part in self.wrap(line, self.font, W - 160 - 2 * SIDE)]
+        lines += [""] * (5 - len(lines))              # room for the tanks
+        top, height = self.overlay(title, lines, hint)
+        player, run = self.combat.player, self.run_state
+        shown = [(80 + SIDE / 2, player, phrase("preview.your_tank"), {n: k for n, k in run.owned.items() if k})]
+        killer = self.combat.killer and self.combat.killer[0]
+        if killer and killer is not player:
+            name = self.enemy_name(killer) if killer.team else phrase("preview.friendly_tank")
+            shown.append((W - 80 - SIDE / 2, killer, name, {n: k for n, k in killer.ups.items() if k}))
+        y = top + height / 2 - 14
+        for x, tank, name, ups in shown:
+            self.style.tank_icon(self.canvas, gfx.look_of(ART, tank), x, y, 3.4, tank.craft, tank.type)
+            names, count = self.wrap(name, self.small, SIDE - 16), sum(ups.values())
+            for i, line in enumerate(names):
+                self.text(line, (x, y + 62 + i * 18), self.small, self.ui["gold"], centred=True)
+            self.text(phrase("general.no_upgrades") if not count else phrase("died.one_upgrade" if count == 1 else "died.upgrades", count=count),
+                      (x, y + 62 + len(names) * 18), self.small, self.ui["muted"], centred=True)
+            self.hovers.append(((x - SIDE / 2, y - 56, SIDE, 120 + len(names) * 18), name, ups, None))
+        self.draw_tooltip()
+
     def about_enemy(self, tank):
         if not tank.kind:
             return describe(enemy_types.BY_NAME[tank.type]) if tank.type else ""
@@ -1110,6 +1178,9 @@ class Game:
         if not found:
             return
         _, name, upgrades, about = found
+        if about is None:                 # only the upgrades' names, in as many columns as they need
+            self.draw_names(name, [self.label(n, k) for n, k in upgrades.items()] or [phrase("general.no_upgrades")], mx, my)
+            return
         entries = []                      # one block of (line, colour) for each upgrade
         if isinstance(about, list):       # headings, each with some text
             entries = [[(heading, self.ui["gold"])] + [(line, WHITE) for line in self.wrap(message, self.small, 420)]
@@ -1131,15 +1202,30 @@ class Game:
             used += len(entry)
         width = 24 + 440 * len(columns)
         height = 48 + 17 * max(len(c) for c in columns)
-        x = max(4, min(W - width - 4, mx + 18))
-        y = max(4, min(H - height - 4, my - height // 2))
-        if x < mx + 18:                   # no room to the right of the pointer
-            x = max(4, mx - width - 18) if mx - width - 18 >= 4 else x
+        x, y = self.tooltip_place(width, height, mx, my)
         self.panel((x, y, width, height))
         self.text(name, (x + 16, y + 12), self.title)
         for i, column in enumerate(columns):
             for j, (line, colour) in enumerate(column):
                 self.text(line, (x + 16 + i * 440, y + 38 + j * 17), self.small, colour)
+
+    def tooltip_place(self, width, height, mx, my):
+        x = max(4, min(W - width - 4, mx + 18))
+        if x < mx + 18:                   # no room to the right of the pointer
+            x = max(4, mx - width - 18) if mx - width - 18 >= 4 else x
+        return x, max(4, min(H - height - 4, my - height // 2))
+
+    def draw_names(self, title, names, mx, my):
+        """A small tooltip with a name on each line."""
+        columns = [names[i:i + 34] for i in range(0, len(names), 34)]
+        widths = [max(self.small.size(self.say(n))[0] for n in column) + 20 for column in columns]
+        width, height = max(sum(widths) + 12, self.title.size(self.say(title))[0] + 32), 48 + 17 * len(columns[0])
+        x, y = self.tooltip_place(width, height, mx, my)
+        self.panel((x, y, width, height))
+        self.text(title, (x + 16, y + 12), self.title)
+        for i, column in enumerate(columns):
+            for j, line in enumerate(column):
+                self.text(line, (x + 16 + sum(widths[:i]), y + 38 + j * 17), self.small)
 
     def wrap(self, message, font, width):
         lines = [""]
@@ -1304,6 +1390,7 @@ class Game:
         for i, line in enumerate(lines):
             self.text(line, (W / 2, top + 112 + i * 26), centred=True)
         self.text(hint, (W / 2, top + height - 40), centred=True, colour=self.ui["muted"])
+        return top, height
 
     def draw_pages(self, count, per_page):
         """Previous and Next, only when everything does not fit on one page."""
@@ -1324,11 +1411,11 @@ class Game:
                                             ("controls", lambda: self.open_screen("controls")),
                                             ("options", lambda: self.open_screen("options")), ("mastery", self.open_mastery))):
             self.button((80 + i * 162, 204, 152, 48), phrase(f"general.{name}"), action)
-        for i, style in enumerate(self.styles):         # a switch between the two looks
-            rect, chosen = (700 + i * 90, 18, 90, 34), style is self.style
-            self.panel(rect, ui["button"] if chosen else ui["disabled"], WHITE if chosen else ui["muted"])
-            self.text(phrase(f"menu.looks.{style.name}"), (rect[0] + 45, 35), self.body, WHITE if chosen else ui["muted"], centred=True, shadow=chosen)
-            self.buttons.append((rect, lambda style=style: self.choose_style(style)))
+        # for i, style in enumerate(self.styles):         # a switch between the two looks
+        #     rect, chosen = (700 + i * 90, 18, 90, 34), style is self.style
+        #     self.panel(rect, ui["button"] if chosen else ui["disabled"], WHITE if chosen else ui["muted"])
+        #     self.text(phrase(f"menu.looks.{style.name}"), (rect[0] + 45, 35), self.body, WHITE if chosen else ui["muted"], centred=True, shadow=chosen)
+        #     self.buttons.append((rect, lambda style=style: self.choose_style(style)))
         self.text(phrase("menu.saved_runs"), (80, 270), self.title, ui["muted"])
         if not self.saved:
             self.text(phrase("menu.no_saves"), (W / 2, 350), centred=True, colour=ui["muted"])
@@ -1380,8 +1467,37 @@ class Game:
                 self.text(phrase("past.unreadable"), (x, y + 74), self.small, MENUS["warning"], centred=True)
                 self.button((x - 60, y + 100, 120, 34), phrase("general.delete"), lambda name=name: self.ask_delete(name, True))
         self.button((24, H - 58, 130, 36), phrase("general.back"), self.open_menu)
+        self.button((W - 154, H - 58, 130, 36), phrase("records.title"), lambda: setattr(self, "state", "records"))
         self.draw_pages(len(self.past), PAST_PER_PAGE)
         self.draw_confirm()
+
+    def draw_records(self):
+        """A row for each mode that is unlocked, or has a record."""
+        ui = self.ui
+        self.text(phrase("records.title"), (W / 2, 60), self.big, ui["gold"], centred=True, shadow=True)
+        columns = {kind: 370 + i * 210 for i, kind in enumerate(KINDS)}
+        for kind, x in columns.items():
+            self.text(phrase(f"records.kinds.{kind}"), (x, 134), self.body, ui["muted"], centred=True)
+        shown = [m for m in MODES if self.unlocks.has(m) or self.records.best[m]]
+        for i, mode in enumerate(shown):
+            y = 158 + i * 96
+            self.panel((60, y, W - 120, 84))
+            self.text(MODE_NAMES[mode], (90, y + 42 - self.title.size(MODE_NAMES[mode])[1] / 2), self.title, ui["gold"])
+            for kind, x in columns.items():
+                value, letter = self.records.best[mode].get(kind, (None, challenges.FIRST))
+                harder = letter != challenges.FIRST
+                self.text(phrase("records.nothing") if value is None else self.record_value(kind, value), (x, y + (32 if harder else 42)),
+                          centred=True, colour=ui["muted"] if value is None else WHITE)
+                if harder:
+                    self.text(phrase("challenge.name", letter=letter), (x, y + 58), self.small, ui["muted"], centred=True)
+        for i, line in enumerate([phrase("records.about")] + [phrase("records.test_keys")] * bool(CFG["debug_keys"])):
+            self.text(line, (W / 2, 564 + i * 22), self.small, ui["muted"], centred=True)
+        self.button((24, H - 58, 130, 36), phrase("general.back"), self.open_past_again)
+
+    def record_line(self, values):
+        """'New record! Position 9, 62G', or nothing."""
+        found = [self.record_value(kind, values[kind]) for kind in self.new_records]
+        return [phrase("records.beaten" if len(found) == 1 else "records.several", records=", ".join(found))] if found else []
 
     def highest(self, past):
         return phrase("general.none") if past.highest is None else past.highest
@@ -1390,6 +1506,8 @@ class Game:
         past, ui = self.past_shown, self.ui
         self.text(when(past.started), (W / 2, 60), self.title, ui["gold"], centred=True, shadow=True)
         challenged = past.challenge != challenges.FIRST
+        for line in self.record_line({"position": past.highest, "gold": past.gold}):
+            self.text(line, (W / 2, 84), self.small, ui["gold"], centred=True)
         extra = 31 * (bool(past.finals) + challenged)      # one more line for each
         if past.finals:
             self.draw_crown(W / 2 - self.title.size(when(past.started))[0] / 2 - 34, 68, 30)
@@ -1756,12 +1874,14 @@ class Game:
         self.text(phrase("victory.beaten", name=name), (W / 2, 198), self.title, centred=True, shadow=True)
 
         levels, tanks, beaten, _ = self.map.totals()
+        time = clock(run.seconds) if math.isfinite(run.seconds) else phrase("victory.not_timed")
         self.panel((60, 224, 412, 262))
         self.text(phrase("victory.run"), (84, 240), self.title, ui["gold"])
         for i, (label, value) in enumerate((("levels", levels), ("gold", gold_amount(run.total_gold)), ("tanks", tanks),
-                                            ("bosses", beaten), ("lives", run.lives))):
-            y = 278 + i * 38
-            self.text(phrase(f"victory.facts.{label}"), (84, y), self.body, ui["muted"])
+                                            ("bosses", beaten), ("lives", run.lives), ("time", time))):
+            y = 276 + i * 34
+            fastest = label == "time" and "time" in self.new_records
+            self.text(phrase("victory.fastest" if fastest else f"victory.facts.{label}"), (84, y), self.body, ui["gold" if fastest else "muted"])
             self.text(str(value), (448 - self.font.size(str(value))[0], y - 2))
         self.panel((488, 224, 412, 262))
         self.text(phrase("victory.rewards"), (512, 240), self.title, ui["gold"])
@@ -1801,6 +1921,8 @@ class Game:
             self.draw_learned()
         elif self.state == "past":
             self.draw_past()
+        elif self.state == "records":
+            self.draw_records()
         elif self.state == "past_detail":
             self.draw_past_detail()
         elif self.state == "shop":
@@ -1823,7 +1945,7 @@ class Game:
                     self.button((112 + i * 188, 364, 172, 44), phrase(name), action)
             elif self.state == "died":
                 left = phrase("died.one_life_left" if run.lives == 1 else "died.lives_left", lives=run.lives)
-                self.overlay(phrase("died.base" if self.combat.player.alive else "died.tank"), [left], phrase("died.keys"))
+                self.draw_lost(phrase("died.base" if self.combat.player.alive else "died.tank"), [left], phrase("died.keys"))
             elif self.state == "won":
                 lines = self.reward_lines(lambda names: textwrap.wrap(names, 50))
                 if self.node.final:
@@ -1834,13 +1956,12 @@ class Game:
                     lines += self.unlocked_lines()
                 self.overlay(phrase("won.final_title" if self.node.final else "won.title"), lines, phrase("won.keys"))
             elif self.state == "over":
-                taken = [self.label(n, k) for n, k in run.owned.items() if k]
                 lines = [phrase("general.levels_beaten", levels=run.levels_completed),
                          phrase("general.total_gold", gold=f"{run.total_gold:g}")]
-                lines += textwrap.wrap(", ".join(taken), 50)[:8]
+                lines += self.record_line({"position": self.map.totals()[3], "gold": run.total_gold})
                 if self.map.finals_beaten():
                     lines.insert(0, phrase("over.victory"))
-                self.overlay(phrase("over.title"), lines + self.unlock_hint(), phrase("over.keys"))
+                self.draw_lost(phrase("over.title"), lines + self.unlock_hint(), phrase("over.keys"))
         if self.save_failed and self.state not in MENU_STATES:
             message = phrase("general.could_not_save")
             right = {"shop": 150, "map": 44, "preview": 44, "victory": 44}.get(self.state, 12)      # beside the buttons

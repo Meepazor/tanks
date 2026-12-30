@@ -38,5 +38,5 @@
   "level_goal_chance": 0.35,
   "level_goal_extra_enemies": 1,
   "enemies_share_upgrades": true,
-  "debug_keys": true
+  "debug_keys": false
 }

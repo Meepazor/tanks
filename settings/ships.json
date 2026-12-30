@@ -10,7 +10,7 @@
   "turn_degrees": 720,
   "enemy_turn_degrees": 540,
   "mines_explode_on_touch": true,
-  "unlock_button": true,
+  "unlock_button": false,
   "words": {
     "tank": "ship", "driving": "sailing", "drives": "sails", "drive": "sail", "run over": "sail over",
     "underground": "underwater", "tunnel": "dive"

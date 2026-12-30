@@ -624,6 +624,7 @@ class Combat:
         self.wish = (0, 0)             # the way the player is trying to move
         self.controls = "slip"         # how the player's plane is flown: see steer_plane
         self.side = 0                  # Side-slip: -1 to slide left, 1 for right
+        self.killer = None             # (who destroyed the player or the base, with what)
         self.time = 0.0
         self.routes = 3                 # how many enemies may still choose somewhere to go this step
         self.start_gold = run.gold
@@ -1088,7 +1089,7 @@ class Combat:
                 if t.shield:             # like a bomb, it breaks the shield instead
                     t.shield = None
                 else:
-                    self.damage(t, s.owner)
+                    self.damage(t, s.owner, cause="wall")
                 blocked = blocked or t.alive and touching(s.place, t.x, t.y, t.half)
             if s.part >= 1 and any(t.under <= 0 and touching(goal, x, y, t.half) for t, x, y in self.footprints()):
                 blocked = True
@@ -1403,7 +1404,8 @@ class Combat:
         return tank.shield != "front" or abs(angle_diff(math.atan2(y - tank.y, x - tank.x), tank.aim)) < math.pi / 3
 
     # ---- damage ----
-    def damage(self, tank, attacker, bomb=False):
+    def damage(self, tank, attacker, bomb=False, cause=None):
+        """`cause` is what to say if this destroys the player, from "died.weapons" in text.json."""
         if not tank.alive or tank.away or tank.protect > 0:
             return
         if tank.post and attacker.team == tank.team:
@@ -1435,6 +1437,8 @@ class Combat:
             return
         tank.hull -= 1
         if tank.hull < 0.001 and not (tank.rewinds_left and self.rewind(tank)):
+            if tank.player or tank is self.post:
+                self.killer = attacker, cause or ("bomb" if bomb else "bullet")
             self.destroy(tank, attacker)
         elif tank.layered and tank.kind and tank.hull % 1 == 0:
             bosses.hit(self, tank)
@@ -2399,7 +2403,7 @@ class Combat:
             s["bank"] = s["bank"] or b.bounced
             s["close"] = s["close"] or dist(self.player, t) <= self.player.blast + t.r
             s["long"] = s["long"] or math.dist(b.origin, (t.x, t.y)) >= diagonal * CFG["long_range_percent"] / 100
-        self.damage(t, owner)
+        self.damage(t, owner, cause="big_bullet" if b.big else "bullet")
         if t.team == owner.team:
             return
         if b.big and not t.alive and not t.decoy and not b.salvaged and owner.ups.get("salvage"):
@@ -2409,11 +2413,11 @@ class Combat:
         if b.element == "fire" and not t.alive and owner.ups.get("wildfire"):
             self.events.append(("blast", t.x, t.y))
             for other in self.others_near(t, owner, limit("wildfire") * TILE):
-                self.damage(other, owner)
+                self.damage(other, owner, cause="fire")
         elif b.element == "lightning" and owner.ups.get("chain_lightning"):
             for other in self.others_near(t, owner, limit("chain_lightning") * TILE)[:1]:
                 self.zap(t, other)
-                self.damage(other, owner)
+                self.damage(other, owner, cause="lightning")
 
     def update_bombs(self, dt):
         for c in [c for c in self.barrels if c not in self.grid.temp]:       # broken some other way
@@ -2443,7 +2447,7 @@ class Combat:
                 s = self.stats
                 s["close"] = s["close"] or dist(self.player, t) <= self.player.blast + t.r
                 s["long"] = s["long"] or dist(self.player, t) >= diagonal * CFG["long_range_percent"] / 100
-            self.damage(t, owner, bomb=True)
+            self.damage(t, owner, bomb=True, cause=self.barrel_kind if bomb.barrel else "mine" if bomb.arming is not None else "bomb")
             if owner.player and t.team != 0 and not t.alive and not (t.decoy or t.post):
                 self.stats["bombed"] = True
         # bullets. As with other bullets, nothing stops a Big Bullet
