@@ -72,7 +72,7 @@ settings/
         modes: which modes it is in: "T" for tanks, "P" for planes, "S" for ships, "R" for trains, or several, as in "TPSR". "" turns it off
         enemy_cost: what enemies pay for it, if that is different from its cost
         not_for: enemy types it doesn't suit, as in ["heavy", "sniper"]. Levels with one of them never pick it for enemies
-        ships, trains: a different name, description or limits for that mode
+        planes, ships, trains: a different name, description or limits for that mode
         limits: the numbers it uses. {1} in a description shows the first, {2} the second
     enemies.json       the special types of enemy. Changes to the first three lines only affect levels revealed afterwards
         enabled: false makes every enemy basic, including in levels already revealed

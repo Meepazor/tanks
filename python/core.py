@@ -1,4 +1,5 @@
 """Levels and combat simulation. No pygame here, so it can be tested alone."""
+import copy
 import json
 import math
 import random
@@ -137,12 +138,13 @@ class Grid:
         c = cell_of(x, y)
         return not self.inside(c) or not ghost and (c in self.walls or c in self.temp)
 
-    def box_free(self, x, y, half, tall=None):
-        """Is there nothing solid in a box? `half` is half its width, and half its height unless `tall` is given."""
+    def box_free(self, x, y, half, tall=None, over=()):
+        """Is there nothing solid in a box? `half` is half its width, and half its height unless `tall` is given.
+        `over` is water that doesn't count, for a tank being pulled across it."""
         tall = half if tall is None else tall
         if x - half < 0 or y - tall < 0 or x + half > self.w * TILE or y + tall > self.h * TILE:
             return False
-        return not any(c in self.walls or c in self.temp or c in self.water or c in self.ice
+        return not any(c in self.walls or c in self.temp or c in self.water and c not in over or c in self.ice
                        for c in self.cells_under(x, y, half, tall))
 
     def cells_under(self, x, y, half, tall):
@@ -1354,7 +1356,9 @@ class Combat:
                 self.wave(tank, radius)
                 for t in self.foes(tank):
                     if not t.away and dist(t, tank) <= radius + t.r:
-                        t.stun, t.hook = limit("heavy_landing"), None
+                        t.stun = limit("heavy_landing")
+                        if t.hook:
+                            self.let_go(t)
 
     def wave(self, tank, radius):
         """Destroys every bullet near a tank."""
@@ -1372,17 +1376,52 @@ class Combat:
             x, y = x + math.cos(tank.aim) * 4, y + math.sin(tank.aim) * 4
         if math.dist((x, y), (tank.x, tank.y)) < tank.half + 12:
             return False                 # already there
+        if not tank.player and self.would_sink(tank, (x, y)):
+            return False                 # only the player can make that mistake
         tank.hook, tank.grapple_ready = (x, y), False
         self.events.append(("click", tank.x, tank.y))
         return True
 
     def pull(self, tank, dt):
         """Drag a tank towards its hook until it is there or something stops it."""
+        if self.drag(tank, dt):
+            self.let_go(tank)
+
+    def drag(self, tank, dt):
+        """One step of a pull, which goes over water. Returns whether it has stopped."""
         before = math.dist(tank.hook, (tank.x, tank.y))
         self.move(tank, tank.hook[0] - tank.x, tank.hook[1] - tank.y, dt, speed=limit("grapple"))
         tank.vx = tank.vy = 0.0          # too quick for enemies to lead their shots
-        if before - math.dist(tank.hook, (tank.x, tank.y)) < 0.25:
-            tank.hook = None
+        return before - math.dist(tank.hook, (tank.x, tank.y)) < 0.25
+
+    def let_go(self, tank):
+        """The end of a pull. A tank whose middle is over water sinks, and one that is only partly over it is put on land."""
+        tank.hook = None
+        cell = cell_of(tank.x, tank.y)
+        if cell in self.felt["water"]:
+            self.sink(tank)
+        elif not self.fits(tank, tank.x, tank.y):
+            (x, y), (cx, cy) = (tank.x, tank.y), centre(cell)
+            tank.x, tank.y = next(((x + (cx - x) * i / 12, y + (cy - y) * i / 12) for i in range(1, 12)
+                                   if self.fits(tank, x + (cx - x) * i / 12, y + (cy - y) * i / 12)), (cx, cy))
+
+    def would_sink(self, tank, hook):
+        """Would a pull to this point leave the tank in water? Tries it out with a copy of the tank."""
+        trial = copy.copy(tank)
+        trial.ups, trial.hook = {}, hook
+        while not self.drag(trial, 1 / 60):
+            pass
+        return cell_of(trial.x, trial.y) in self.felt["water"]
+
+    def sink(self, tank):
+        """Destroyed at once, whatever shields or armor it has."""
+        self.waves.append([tank.x, tank.y, TILE, 0.3])
+        self.events.append(("whirl", tank.x, tank.y))
+        if tank.rewinds_left and self.rewind(tank):
+            return
+        if tank.player:
+            self.killer = tank, "water"
+        self.destroy(tank, tank)
 
     def wrap(self, tank, right, down):
         """Move from one edge to the opposite one, lined up with a tile if that is needed to fit."""
@@ -1605,11 +1644,11 @@ class Combat:
         ox, oy = tank.x, tank.y
         near = [o for o in self.tanks if o is not tank and not o.away       # the only ones it could touch this step
                 and abs(o.x - ox) < 3 * TILE and abs(o.y - oy) < 3 * TILE]
-        edge = None
+        edge, over = None, self.felt["water"] if tank.hook else ()
         for sx, sy in ((dx / length * step, 0), (0, dy / length * step)):
             nx, ny = tank.x + sx, tank.y + sy
             half, tall = tank.box()
-            if not self.grid.box_free(nx, ny, half, tall):
+            if not self.grid.box_free(nx, ny, half, tall, over):
                 if not (half <= nx <= self.grid.w * TILE - half and tall <= ny <= self.grid.h * TILE - tall):
                     edge = (sx, sy)
                 if tank.ship and driving:

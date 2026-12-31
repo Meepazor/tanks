@@ -1118,6 +1118,8 @@ class Game:
         if not self.combat.killer:
             return ""
         tank, weapon = self.combat.killer
+        if weapon == "water":
+            return phrase("died.sunk")
         weapon_name = phrase(f"died.weapons.{weapon}")
         barrel = weapon in ("barrels", "sea_mines", "fuel_wagons")
         if tank.team == 0:

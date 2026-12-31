@@ -343,6 +343,7 @@
     "by_friendly": "Destroyed by a friendly tank's {weapon}",
     "by_barrel": "Destroyed by {weapon}",
     "by_enemy_barrel": "Destroyed by {weapon} set off by {who}",
+    "sunk": "You sank in the water",
     "one_upgrade": "{count} upgrade",
     "upgrades": "{count} upgrades",
     "a": "a {name}",

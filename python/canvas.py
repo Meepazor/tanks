@@ -4,14 +4,23 @@ import math
 import pygame
 
 
-def crisp(img, size):
-    """Resize pixel art evenly. Sizes between whole multiples get soft edges, not uneven pixels."""
+def crisp(img, size, kept=None):
+    """Resize pixel art evenly. Sizes between whole multiples get soft edges, not uneven pixels.
+    `kept` is a dictionary for something resized every frame. The pictures in it are drawn over each time, which takes
+    about half as long as making new ones, so the result only lasts until the next call."""
+    def resize(how, img, size):
+        if kept is None:
+            return how(img, size)
+        if how not in kept or kept[how].get_size() != size:
+            kept[how] = pygame.Surface(size, 0, img)
+        return how(img, size, kept[how])
+
     w, h = img.get_size()
     size = (max(1, round(size[0])), max(1, round(size[1])))
     if size[0] % w == 0 and size[1] % h == 0:
-        return pygame.transform.scale(img, size)
+        return resize(pygame.transform.scale, img, size)
     times = max(1, math.ceil(size[0] / w), math.ceil(size[1] / h))
-    return pygame.transform.smoothscale(pygame.transform.scale(img, (w * times, h * times)), size)
+    return resize(pygame.transform.smoothscale, resize(pygame.transform.scale, img, (w * times, h * times)), size)
 
 
 class Canvas:

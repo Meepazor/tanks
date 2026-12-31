@@ -43,13 +43,13 @@ LIMITS_NEEDED = dict.fromkeys("""
 
 
 def for_mode(u, mode):
-    """An upgrade with anything that is different in the Ships or Trains mode, from its "ships" or "trains" in upgrades.json."""
-    return u | u.get({"S": "ships", "R": "trains"}.get(mode), {})
+    """An upgrade with anything that is different in another mode, from its "planes", "ships" or "trains" in upgrades.json."""
+    return u | u.get({"P": "planes", "S": "ships", "R": "trains"}.get(mode), {})
 
 
 def check_limits():
     """Say what is wrong with upgrades.json at once, rather than stopping in the middle of a run."""
-    for u in UPGRADES + [for_mode(u, mode) for u in UPGRADES for mode in "SR"]:
+    for u in UPGRADES + [for_mode(u, mode) for u in UPGRADES for mode in "PSR"]:
         limits = u.get("limits", [])
         shown = [int(n) for n in re.findall(r"{(\d+)}", u["description"])]
         needed = max([LIMITS_NEEDED.get(u["internal_name"], 0), *shown])

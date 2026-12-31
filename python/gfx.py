@@ -420,6 +420,7 @@ class PixelStyle:
     def __init__(self, art):
         self.art, self.ui = art, art["ui"]
         self.world = None
+        self.kept = {}                   # pictures of the battlefield at the window's size, used again each frame
         self.ground = Ground(self.paint_ground, self.paint_track, 18 / 16)
         self.resize(1)
 
@@ -480,7 +481,7 @@ class PixelStyle:
         zoom = min(aw / ww, ah / wh) * canvas.scale      # screen pixels per art pixel
         if int(zoom) >= 1 and int(zoom) / zoom > 0.85:
             zoom = int(zoom)            # whole-number scaling keeps pixels even
-        shown = crisp(self.world, (ww * zoom, wh * zoom))
+        shown = crisp(self.world, (ww * zoom, wh * zoom), self.kept)
         w, h = shown.get_width() / canvas.scale, shown.get_height() / canvas.scale
         x, y = ax + (aw - w) / 2, ay + (ah - h) / 2
         for i, theme in enumerate(combat.themes):        # one side each when there are two
