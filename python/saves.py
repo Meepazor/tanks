@@ -4,7 +4,7 @@ import random
 import xml.etree.ElementTree as ET
 from datetime import datetime
 
-from . import GAME, challenges
+from . import SAVES, challenges
 from .bosses import kind_for
 from .core import CFG, Grid, Level
 from .enemy_types import BY_NAME as TYPES_BY_NAME, CONFIG as ENEMY_TYPES
@@ -14,7 +14,7 @@ from .modes import MODES
 from .upgrades import BY_NAME, CATEGORIES, Offer, Run, in_mode, limit
 from .wording import phrase
 
-FOLDER = GAME / "saves"    # runs in progress; lost runs go in saves/past
+FOLDER = SAVES    # runs in progress; lost runs go in saves/past
 VERSION = 1
 RUN_NUMBERS = {"gold": float, "total_gold": float, "lives": int, "enemy_gold": int, "levels_completed": int,
                "held": int, "extra_lives_bought": int, "free_rerolls": int, "scouted": int,

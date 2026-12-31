@@ -5,3 +5,5 @@ CLAUDE.md
 python_guide/
 _archive/
 *.md
+/build/
+/dist/

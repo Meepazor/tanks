@@ -1,0 +1,22 @@
+Barter 4 Battle - playtest version
+
+Starting:   unzip the whole folder first, then open "Barter 4 Battle.exe". Keep it next to the _internal folder.
+            Windows may say "Windows protected your PC", because the game isn't signed. If you're happy to run it,
+            choose More info, then Run anyway.
+            Nothing else needs installing.
+
+Controls:   WASD move, mouse aim, left click shoot, Esc pause. Upgrades add more controls. The menu has a tutorial
+            and a full list of controls.
+            F11 fullscreen, M music on or off.
+
+Modes:      you start with tanks. Beating a boss from every path in one run unlocks something new.
+
+Saves:      kept when you download a newer version. To start again from nothing, close the game, press
+            Windows + R, paste this and delete the "saves" folder:
+            %LOCALAPPDATA%\Barter 4 Battle
+
+Useful things to tell me:
+            What was fun, and what was annoying or confusing?
+            Which upgrades did you always pick, or never pick?
+            Which mode did you play, how far did you get, and what beat you?
+            If it crashed, what were you doing? A screenshot of the error helps a lot.

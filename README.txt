@@ -2,6 +2,9 @@ Tank Roguelike
 
 Setup:  pip install -r requirements.txt   (pygame-ce also works)
 Run:    python main.py
+Share:  double-click build.bat. It makes dist/Barter 4 Battle.zip, to upload to itch.io as a Windows download. Run it again after any
+        change, including to settings/. Players don't need Python. The first time, it downloads its tools into build/
+        HOW TO PLAY.txt goes in the zip. The shared game keeps its saves in %LOCALAPPDATA%\Barter 4 Battle, not in saves/
 
 Screen:     F11 or Alt+Enter switches fullscreen, and the game remembers it. Retro pixel is sharpest at 960x720, 1920x1080, 2560x1440 and 3840x2160.
 Music:      M turns it on or off. There are four tunes: menus, combat, bosses and victory.
