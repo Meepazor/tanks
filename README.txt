@@ -34,7 +34,7 @@ Map:        click a level, drag to move, wheel to zoom. ? marks a level where tw
 Goals:      a flag on the map marks a level that is won some other way than destroying every enemy. Hover over it, or over
             the goal in the preview, to see how
 Combat:    WASD move, mouse aim, LMB bullet, RMB bomb/wall/big bullet/decoy/portal,
-            Space shield, Shift dash/jump/grapple/tunnel, Esc pause
+            Space shield, Shift dash/jump/grapple/tunnel, Esc pause. Outside combat, Space continues to the next screen
 Testing:    on the map: B beats the level under the pointer (with its rewards)
             (boss levels beaten with B give Mastery too, which is kept)
             in preview: R new walls and enemies, T the same with stronger enemies

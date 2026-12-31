@@ -118,6 +118,7 @@ class Game:
         self.running = True
         self.closing = None               # what to say while asking about closing the game
         self.finishing = False            # asking whether to end a run that has beaten the final boss
+        self.finished_at = 0              # when the last fight's result was shown, in milliseconds
         self.victory = False              # did this fight beat the run's first final boss?
         self.fit_window()
         self.open_menu()
@@ -549,6 +550,7 @@ class Game:
 
     def finish(self):
         """Show the result once the final explosion has been seen."""
+        self.finished_at = pygame.time.get_ticks()
         if self.tutorial:
             number, won = self.tutorial.number, self.combat.result == "won"
             if won and number + 1 == len(STAGES):
@@ -632,10 +634,11 @@ class Game:
             elif key in (pygame.K_LSHIFT, pygame.K_RSHIFT):
                 self.combat.use_shift(p)
             return
-        # Space raises a shield in combat, so it could skip the victory screen by accident
-        if key == pygame.K_RETURN or key == pygame.K_SPACE and self.state != "victory":
-            self.audio.play("click")
-            self.advance_screen()
+        if key == pygame.K_SPACE:
+            # it also raises a shield in combat, so for a moment it can't skip the victory screen by accident
+            if self.state != "victory" or pygame.time.get_ticks() - self.finished_at > 1000:
+                self.audio.play("click")
+                self.advance_screen()
         elif self.state == "paused":
             if key == pygame.K_ESCAPE:
                 self.state = "play"

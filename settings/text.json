@@ -156,7 +156,7 @@
     },
     "anywhere_title": "Anywhere",
     "anywhere": {
-      "continue": ["Continue", "Enter"],
+      "continue": ["Continue", "Space"],
       "back": ["Go back", "ESC"],
       "music": ["Music on or off", "M"],
       "fullscreen": ["Fullscreen on or off", "F11 or Alt+Enter"]
@@ -365,7 +365,7 @@
     },
     "lives_left": "{lives} lives left",
     "one_life_left": "1 life left",
-    "keys": "Enter: try again"
+    "keys": "Space: try again"
   },
   "won": {
     "title": "Level cleared",
@@ -377,7 +377,7 @@
     "mastery": "Mastery: {points}",
     "gold": "Gold: {gold}G",
     "revealed": "Levels revealed: {count}",
-    "keys": "Enter: map"
+    "keys": "Space: map"
   },
   "victory": {
     "title": "Victory!",
@@ -403,7 +403,7 @@
   "over": {
     "title": "You lose",
     "victory": "But you beat the final boss!",
-    "keys": "Enter: menu"
+    "keys": "Space: menu"
   },
   "problems": {
     "challenge_letter": "{file}: each level needs its own letter",
