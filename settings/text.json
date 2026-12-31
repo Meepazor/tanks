@@ -1,7 +1,7 @@
 {
   "read_me": "The game's wording. Change the text on the right of each colon, not the names on the left. Words in {curly brackets} are filled in by the game, so keep them. Upgrades, goals, bosses and so on have their wording in their own files.",
   "general": {
-    "title": "Tank Roguelike",
+    "title": "Barter 4 Battle",
     "new_run": "New Run",
     "past_saves": "Past Saves",
     "to_combat": "Combat",
