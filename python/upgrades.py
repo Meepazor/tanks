@@ -23,7 +23,8 @@ MAX_COPIES = 10
 RMB_UPGRADES = {"temporary_wall": "wall", "big_bullet": "big", "decoy": "decoy",
                 "portals": "portal"}     # what RMB does with each
 SHIFT_UPGRADES = ("dash", "jump", "grapple", "tunnel")
-# what can be destroyed for good -> (the upgrade that restores it, where Run counts the losses)
+# what can be destroyed for good -> (the upgrade that restores it, where Run counts the losses). Friendly can restore its
+# own, and Friendly Repair makes it cheaper
 REPAIRS = {"tank_armor": ("armor_repair", "lost_armor"), "friendly": ("friendly_repair", "lost_friendlies")}
 ELEMENTS = {"fire_bullet": "fire", "frost_bullet": "frost", "lightning_bullet": "lightning"}
 # how many "limits" each upgrade needs in upgrades.json; the upgrades document says what each one is
@@ -31,12 +32,12 @@ LIMITS_NEEDED = dict.fromkeys("""
     re_roll barter faster_shots faster_tank smaller_tank tank_armor front_shield full_shield tank_bubble
     temporary_wall tank_engineering more_bombs many_grand_bullets bouncy_big_bullets bouncy_bullets rubber_bullets
     more_bullets bullet_hell splitting power_up money_money_money cheaper_re_rolls
-    scraps friendly bombertank quick_reload longer_dash short_fuse hidden_bombs extra_life extra_springs
+    scraps bombertank quick_reload longer_dash short_fuse hidden_bombs extra_life extra_springs
     grapple wrap_around bounty long_throw fire_bullet melting_point wildfire deep_freeze lingering_frost
     numbing_cold longer_arcs chain_lightning forked_lightning extra_fuel extra_shovels earthquake tunnel
     scout extra_decoys tough_decoy wrecking_ball homing_shells salvage shrapnel
     armor_repair friendly_repair wandering_decoy armed_decoy
-""".split(), 1) | {"bigger_bombs": 2, "big_bullet": 3, "interesting": 3, "free_re_rolls": 2,
+""".split(), 1) | {"bigger_bombs": 2, "friendly": 2, "big_bullet": 3, "interesting": 3, "free_re_rolls": 2,
                  "dash": 2, "momentum": 2, "jump": 2, "heavy_landing": 2, "oil_trail": 2, "reactive_armor": 2,
                  "frost_bullet": 3, "lightning_bullet": 2, "portals": 3, "bulldozer": 2, "bounce_pads": 3,
                  "drift": 2, "slipstream": 3, "rewind": 2}
@@ -328,18 +329,23 @@ class Run:
 
     def restorable(self, name):
         """How many destroyed copies of Tank Armor or Friendly the player could pay to get back."""
-        repair, lost = REPAIRS[name]
-        return getattr(self, lost) if self.count(repair) else 0
+        return getattr(self, REPAIRS[name][1]) if self.restore_cost(name) is not None else 0
+
+    def restore_cost(self, name):
+        """The gold to get a destroyed copy back, or None without the upgrade it needs."""
+        if self.count(REPAIRS[name][0]):
+            return limit(REPAIRS[name][0])
+        return limit("friendly", 2) if name == "friendly" else None
 
     def can_restore(self, name):
         return (self.restorable(name) > 0 and self.count(name) < MAX_COPIES
-                and self.gold >= limit(REPAIRS[name][0]))
+                and self.gold >= self.restore_cost(name))
 
     def restore(self, name):
         if not self.can_restore(name):
             return False
-        repair, lost = REPAIRS[name]
-        self.gold -= limit(repair)
+        lost = REPAIRS[name][1]
+        self.gold -= self.restore_cost(name)
         setattr(self, lost, getattr(self, lost) - 1)
         self.owned[name] = self.count(name) + 1
         if name == "friendly":

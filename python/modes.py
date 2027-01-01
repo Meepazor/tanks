@@ -48,7 +48,8 @@ class Unlocks:
             self.trains = found.get("trains") is True
             if "challenges_beaten" in found:
                 self.new = False
-                self.beaten = {m: c for m, c in found["challenges_beaten"].items() if m in tuple(MODES) and c in tuple(challenges.LETTERS)}
+                beaten = {m: challenges.current(c, found.get("letters", 1)) for m, c in found["challenges_beaten"].items()}
+                self.beaten = {m: c for m, c in beaten.items() if m in tuple(MODES) and c in tuple(challenges.LETTERS)}
         except (OSError, ValueError, AttributeError):
             pass
 
@@ -85,7 +86,7 @@ class Unlocks:
         self.new = False
         try:
             self.file.parent.mkdir(parents=True, exist_ok=True)
-            self.file.write_text(json.dumps({"planes": self.planes, "ships": self.ships, "trains": self.trains,
+            self.file.write_text(json.dumps({"planes": self.planes, "ships": self.ships, "trains": self.trains, "letters": challenges.LETTERS_VERSION,
                                              "challenges_beaten": self.beaten}, indent=2), encoding="utf-8")
         except OSError:
             pass                          # it still works until the game is closed

@@ -15,7 +15,7 @@ from .upgrades import BY_NAME, CATEGORIES, Offer, Run, in_mode, limit
 from .wording import phrase
 
 FOLDER = GAME / "saves"    # runs in progress; lost runs go in saves/past
-VERSION = 1
+VERSION = 2                          # before 2, Challenges C to G were B to F
 RUN_NUMBERS = {"gold": float, "total_gold": float, "lives": int, "enemy_gold": int, "levels_completed": int,
                "held": int, "extra_lives_bought": int, "free_rerolls": int, "scouted": int,
                "lost_armor": int, "lost_friendlies": int, "hull_lost": float, "deposit_due": float, "discount": float,
@@ -144,9 +144,9 @@ def read_mode(e):
     return mode
 
 
-def read_challenge(e):
+def read_challenge(e, version):
     """Runs from before there were Challenge Levels are on the first."""
-    return challenges.known(e.get("challenge", challenges.FIRST))
+    return challenges.known(challenges.current(e.get("challenge", challenges.FIRST), version))
 
 
 def split_modes(upgrades, mode):
@@ -180,7 +180,7 @@ def save(s):
 def load(name):
     try:
         root = read(FOLDER, name, "save")
-        run = read_run(root.find("run"))
+        run = read_run(root.find("run"), int(root.get("version")))
         level_map, node, lost = read_map(root.find("map"), run.mode, run.challenge)
         run.beaten = {n.level.key for n in level_map.nodes if n.beaten}
         return Save(name, datetime.fromisoformat(root.get("started")),
@@ -205,11 +205,11 @@ def write_run(root, run):
             ET.SubElement(e, "achievement", level=repr(key), name=name)
 
 
-def read_run(e):
+def read_run(e, version):
     run = Run(0)
     for k, kind in RUN_NUMBERS.items():
         setattr(run, k, kind(e.get(k, "0" if k in NEWER_NUMBERS else "inf" if k == "seconds" else None)))      # inf: not timed
-    run.mode, run.challenge = read_mode(e), read_challenge(e)
+    run.mode, run.challenge = read_mode(e), read_challenge(e, version)
     run.rng = random.Random(int(e.get("seed")))
     run.holding = e.get("holding") == "1"
     run.owned, others = split_modes(read_upgrades(e), run.mode)
@@ -345,6 +345,6 @@ def load_past(name):
         return PastSave(name, datetime.fromisoformat(root.get("started")), int(root.get("levels")),
                         float(root.get("gold")), int(root.get("tanks")), int(root.get("bosses")),
                         None if highest is None else int(highest), read_upgrades(root, known_only=False), read_mode(root),
-                        root.get("finals", "").split(), read_challenge(root))
+                        root.get("finals", "").split(), read_challenge(root, int(root.get("version"))))
     except DAMAGED as error:
         raise SaveError(str(error)) from error

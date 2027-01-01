@@ -40,7 +40,9 @@ class AllMastery(dict):
             found = json.loads(self.file.read_text(encoding="utf-8"))
             if "earned" in found.keys():  # from before each mode had its own, when nearly all runs were in tanks
                 found = {"T": found}
+            version = found.pop("letters", 1)
             for name, kept in found.items():
+                name = name[:1] + challenges.current(name[1:], version)
                 if name in self:
                     self[name].read(kept)
                 else:
@@ -65,6 +67,7 @@ class AllMastery(dict):
         """Write a temporary file, then swap it in, so a crash never leaves half of one."""
         data = {name: {"earned": m.earned, "bought": [{"name": upgrade, "paid": paid} for upgrade, paid in m.bought]}
                 for name, m in self.items() if name in tuple(MODES) or any(m.earned.values())} | self.others
+        data["letters"] = challenges.LETTERS_VERSION
         temporary = self.file.with_name("mastery.tmp")
         try:
             self.file.parent.mkdir(parents=True, exist_ok=True)

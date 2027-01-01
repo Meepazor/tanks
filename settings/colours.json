@@ -1,7 +1,25 @@
 {
-  "read_me": "Colours that aren't in another file, as red, green and blue from 0 to 255. Change the numbers, not the names. A name that is missing shows up bright pink. The other colours are in tanks.json (tanks, paths, menus), terrain.json (levels), sprites.json (Retro's pictures), effects.json (debris and wakes) and settings.json (bullets).",
+  "read_me": {
+    "how": "Every colour in the game, as red, green and blue from 0 to 255. Change the numbers, not the names, then restart the game",
+    "menus": "Menus and the writing on every screen",
+    "paths": "The four paths on the map, in the Shop and in Mastery: S speed, A attack, D defence, U utility",
+    "tanks": "Tanks, planes, ships and trains. Enemies use the list in order: the first enemy is red, the second yellow and so on",
+    "levels": "The floor, walls and features of each path's levels. 'basic' is the first level. 'planes', 'ships' and 'trains' are what changes in those modes. decal_colour is the small pattern on the floor, and pairs are linked tunnels",
+    "effects": "Bullets, debris (each piece is one of the three), the foam behind ships and the steam from trains",
+    "both": "Things in combat, such as bombs, bosses and portals",
+    "retro": "More things in combat: shields, explosions, flashes and marks",
+    "sprites": "The letters in sprites.json's pictures. 'o' is the dark outline of nearly everything, and the shadow behind buttons. 'types' is the special enemies"
+  },
 
   "menus": {
+    "background": [24, 20, 37],
+    "panel": [44, 38, 66],
+    "border": [96, 88, 140],
+    "muted": [160, 156, 190],
+    "button": [66, 135, 245],
+    "disabled": [82, 78, 100],
+    "gold": [255, 205, 60],
+    "card": [250, 246, 232],
     "text": [246, 246, 246],
     "dark_text": [24, 20, 37],
     "lives": [255, 130, 140],
@@ -13,6 +31,73 @@
     "sold_card": [170, 166, 180],
     "card_path": [112, 104, 130],
     "basic_corners": [150, 150, 150]
+  },
+
+  "paths": {"S": [14, 226, 237], "A": [242, 5, 13], "D": [28, 230, 91], "U": [184, 112, 52], "basic": [225, 225, 225]},
+
+  "tanks": {
+    "player": {"body": [66, 135, 245], "highlight": [132, 190, 255], "tracks": [40, 52, 110], "track_light": [96, 112, 180]},
+    "friendly": {"body": [20, 226, 255], "highlight": [160, 244, 255], "tracks": [8, 92, 110], "track_light": [14, 150, 176]},
+    "extra_enemy": {"body": [187, 255, 0], "highlight": [222, 255, 130], "tracks": [70, 96, 0], "track_light": [118, 160, 0]},
+    "decoy": {"body": [150, 172, 205], "highlight": [190, 206, 228], "tracks": [84, 94, 122], "track_light": [128, 140, 168]},
+    "enemies": [
+      {"name": "red", "body": [218, 52, 56], "highlight": [233, 133, 136], "tracks": [92, 22, 24], "track_light": [148, 35, 38]},
+      {"name": "yellow", "body": [246, 202, 30], "highlight": [250, 223, 120], "tracks": [103, 85, 13], "track_light": [167, 137, 20]},
+      {"name": "green", "body": [58, 164, 70], "highlight": [137, 200, 144], "tracks": [24, 69, 29], "track_light": [39, 112, 48]},
+      {"name": "purple", "body": [142, 70, 190], "highlight": [187, 144, 216], "tracks": [60, 29, 80], "track_light": [97, 48, 129]},
+      {"name": "orange", "body": [240, 124, 32], "highlight": [246, 176, 121], "tracks": [101, 52, 13], "track_light": [163, 84, 22]},
+      {"name": "pink", "body": [238, 102, 172], "highlight": [245, 163, 205], "tracks": [100, 43, 72], "track_light": [162, 69, 117]},
+      {"name": "white", "body": [222, 224, 232], "highlight": [235, 236, 241], "tracks": [93, 94, 97], "track_light": [151, 152, 158]},
+      {"name": "black", "body": [66, 64, 78], "highlight": [142, 140, 149], "tracks": [28, 27, 33], "track_light": [45, 44, 53]},
+      {"name": "brown", "body": [140, 88, 52], "highlight": [186, 155, 133], "tracks": [59, 37, 22], "track_light": [95, 60, 35]},
+      {"name": "teal", "body": [24, 150, 140], "highlight": [116, 192, 186], "tracks": [10, 63, 59], "track_light": [16, 102, 95]}
+    ]
+  },
+
+  "levels": {
+    "ships_sea": {"floor": [86, 152, 206], "decal_colour": [142, 194, 232]},
+    "basic": {"theme": {"floor": [222, 206, 172], "wall": [142, 134, 128], "border": [150, 142, 136], "decal_colour": [196, 178, 142]}},
+    "S": {
+      "colour": [236, 250, 255],
+      "edge": [120, 196, 224],
+      "planes": {"colour": [36, 110, 160]},
+      "ships": {"colour": [236, 250, 255], "edge": [150, 206, 232]},
+      "trains": {"colour": [70, 176, 214], "edge": [250, 236, 120]},
+      "theme": {"floor": [168, 206, 220], "wall": [20, 122, 156], "border": [14, 226, 237], "decal_colour": [214, 238, 246]}
+    },
+    "D": {
+      "colour": [64, 146, 204],
+      "edge": [28, 92, 148],
+      "planes": {"colour": [250, 252, 255], "edge": [186, 204, 222]},
+      "ships": {"colour": [236, 214, 156], "edge": [184, 154, 98], "plants": [86, 158, 74]},
+      "trains": {"bridge": [150, 104, 62], "bridge_edge": [92, 60, 34]},
+      "theme": {"floor": [160, 196, 128], "wall": [44, 104, 62], "border": [28, 230, 91], "decal_colour": [106, 158, 82]}
+    },
+    "A": {
+      "colour": [232, 116, 24],
+      "edge": [255, 220, 80],
+      "ships": {"colour": [66, 68, 84], "edge": [255, 90, 70]},
+      "trains": {"colour": [214, 58, 44], "edge": [255, 220, 80]},
+      "theme": {"floor": [206, 142, 124], "wall": [132, 28, 34], "border": [242, 5, 13], "decal_colour": [158, 92, 82]}
+    },
+    "U": {
+      "colour": [255, 236, 120],
+      "edge": [104, 58, 22],
+      "ships": {"colour": [214, 236, 255], "edge": [26, 72, 142]},
+      "trains": {
+        "colour": [44, 36, 40],
+        "edge": [168, 156, 146],
+        "pairs": [[255, 205, 70], [90, 200, 235], [240, 110, 170], [130, 220, 120], [180, 140, 255]]
+      },
+      "theme": {"floor": [188, 154, 114], "wall": [112, 68, 34], "border": [184, 112, 52], "decal_colour": [212, 184, 148]}
+    }
+  },
+
+  "effects": {
+    "bullet": [40, 40, 40],
+    "debris": [[255, 214, 90], [255, 140, 50], [90, 80, 90]],
+    "wake": [232, 246, 255],
+    "steam": [236, 236, 240]
   },
 
   "both": {
@@ -70,5 +155,18 @@
     "shock_wave": [150, 230, 255],
     "blast_outside": [255, 110, 40],
     "blast_inside": [255, 220, 80]
+  },
+
+  "sprites": {
+    "o": [24, 20, 37],
+    "m": [58, 44, 52],
+    "wall": {"m": [74, 48, 44], "b": [176, 92, 56], "h": [214, 130, 78]},
+    "crate": {"o": [92, 56, 30], "b": [186, 130, 66], "h": [224, 174, 98]},
+    "steel": {"o": [40, 44, 62], "b": [110, 120, 148], "h": [168, 180, 204]},
+    "floor": {".": [222, 190, 132], "d": [194, 158, 104], "l": [240, 214, 160]},
+    "types": {"s": [168, 180, 204], "v": [200, 130, 255], "w": [244, 244, 244]},
+    "bomb": {"o": [24, 20, 37], "k": [60, 62, 84], "w": [200, 208, 230], "s": [160, 120, 80], "y": [255, 220, 80]},
+    "gear": {"o": [50, 40, 30], "g": [255, 205, 70], "l": [255, 240, 170]},
+    "scrap": {"o": [50, 54, 70], "l": [170, 180, 200]}
   }
 }

@@ -24,7 +24,7 @@ def level_tiles(position):
 
 
 def enemy_count(position):
-    return position // 3 + 2
+    return position // 3 + 1
 
 
 def is_final(position):
@@ -254,6 +254,8 @@ class Level:
         every = enemy_types.CONFIG["enabled"] and self.final
         if every:                                  # room for the boss and one of each special type
             count = max(count, 1 + len(enemy_types.TYPES))
+        more = challenges.rule(challenge, "more_enemies")
+        count += more[0] if more else 0
         fewer = challenges.rule(challenge, "extra_enemies")
         self.extras = [None] * max(0, count - fewer[0]) if fewer else []        # their places are chosen by lay_out
         cells = self.lay_out(rng, count)           # first, as it can take the goal away

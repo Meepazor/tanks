@@ -1,11 +1,12 @@
-"""What each path adds to its levels, and how they look. Everything here can be changed in terrain.json."""
+"""What each path adds to its levels, and how they look. The colours are in colours.json, and the rest in terrain.json."""
 import json
 import math
 import random
 
-from . import SETTINGS
+from . import SETTINGS, colours
 
 TERRAIN = json.loads((SETTINGS / "terrain.json").read_text(encoding="utf-8"))
+colours.add_to(TERRAIN, colours.LEVELS)
 KINDS = {t["kind"]: t for t in TERRAIN.values() if isinstance(t, dict) and "kind" in t}
 SKY = {t["planes"]["kind"]: t["planes"] for t in KINDS.values() if "planes" in t}     # only in the Planes mode
 SEA = {t["ships"]["kind"]: t["ships"] for t in KINDS.values()}                        # what each becomes in Ships

@@ -16,7 +16,7 @@ class Records:
             for mode in MODES:
                 for kind, (value, challenge) in found.get(mode, {}).items():
                     if kind in KINDS and math.isfinite(float(value)):
-                        self.best[mode][kind] = [value, challenges.known(challenge)]
+                        self.best[mode][kind] = [value, challenges.known(challenges.current(challenge, found.get("letters", 1)))]
         except FileNotFoundError:
             self.read_past()              # runs from before records were kept
         except (OSError, ValueError, TypeError, AttributeError):
@@ -50,6 +50,6 @@ class Records:
     def save(self):
         try:
             self.file.parent.mkdir(parents=True, exist_ok=True)
-            self.file.write_text(json.dumps(self.best, indent=2), encoding="utf-8")
+            self.file.write_text(json.dumps(self.best | {"letters": challenges.LETTERS_VERSION}, indent=2), encoding="utf-8")
         except OSError:
             pass                          # they still work until the game is closed

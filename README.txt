@@ -26,7 +26,7 @@ Planes:     a second mode, unlocked by beating a boss from each category in one 
             delete that file to lock it again
 Mastery:    beating a boss level for the first time in a run earns 1 point for each of its paths. Spend them from the
             menu on upgrades that new runs start with, or refund them. Each mode has its own points and upgrades. Kept in saves/mastery.json; delete it to start again
-Challenges: each mode has six levels, A to F, and each keeps the changes of the ones before it. Beating the final boss unlocks the next one
+Challenges: each mode has seven levels, A to G, and each keeps the changes of the ones before it. Beating the final boss unlocks the next one
             in that mode. Each has its own Mastery. Convert points on the Mastery screen swaps 1 of all four paths for 1 of your choice on
             the challenge before or after. Kept in saves/unlocks.json
 Map:        click a level, drag to move, wheel to zoom. ? marks a level where two paths
@@ -65,12 +65,17 @@ settings/
         hits, hits_per_position: how much the base can take     ship_hits: times that for the Ships mode
         extra_hits: added to the hits of the base or command post last, whatever the Position or mode
         guard_tiles: how close the guards stay to the command post
-    colours.json       colours that aren't in another file, as red, green and blue from 0 to 255. A missing one shows as bright pink
-        menus: text, warnings and Shop cards     both, retro: tanks, bullets and effects during combat
-    tanks.json         colours and shapes. category_colours are the four paths' colours on the map, Shop and Mastery screens
+    colours.json       every colour in the game, as red, green and blue from 0 to 255. One missing from menus, both or retro shows as
+        bright pink. Keep the names as they are, and don't take any out of the other parts
+        menus: backgrounds, buttons, text and Shop cards     paths: the four paths on the map, Shop and Mastery screens
+        tanks: the player, friendly tanks and decoys, and the enemies in order
+        levels: the floor, walls and features of each path, in the same layout as terrain.json
+            colour, edge: the feature itself     decal_colour: the floor pattern     pairs: linked tunnels     ships_sea: the sea
+        effects: bullets, debris, the foam behind ships and steam     both, retro: other things in combat
+        sprites: the letters in sprites.json's pictures
     upgrades.json      every upgrade: cost, category, modes, requirements, enemy_weight, limits
         modes: which modes it is in: "T" for tanks, "P" for planes, "S" for ships, "R" for trains, or several, as in "TPSR". "" turns it off
-        enemy_cost: what enemies pay for it, if that is different from its cost
+        enemy_cost: what enemies pay for it, if that is different from its cost     enemy_description: the same for what it says about them
         not_for: enemy types it doesn't suit, as in ["heavy", "sniper"]. Levels with one of them never pick it for enemies
         planes, ships, trains: a different name, description or limits for that mode
         limits: the numbers it uses. {1} in a description shows the first, {2} the second
@@ -84,10 +89,10 @@ settings/
         limits: sniper - seconds of warning, seconds the line holds still, distance it keeps in tiles
                 rusher - most tiles it shoots from, tiles it backs off at, seconds it backs off for
                 heavy - width of its plate in degrees     support - seconds between shields, reach in tiles, most at once
-    challenges.json    the Challenge Levels. Changes to B, C and F only affect levels revealed afterwards
+    challenges.json    the Challenge Levels. Changes to B, C, D and G only affect levels revealed afterwards
         unlock_all: true opens every challenge in every mode, for testing     convert_cost: points of each path that a conversion takes
         levels: in order, from the easiest. Swap the "rule", "description" and "limits" of two lines to change the order of the rules
-        limits: special_enemies - first Position for the Heavy, most special enemies as a %     enemy_gold - extra gold for upgrades
+        limits: more_enemies - how many     special_enemies - first Position for the Heavy, most special enemies as a %     enemy_gold - extra gold for upgrades
                 basic_prices - gold added to Basic upgrades, and to each paid re-roll     deposit - gold to see each Shop
                 extra_enemies - how many fewer extra enemies than usual ones
     bosses.json        the four bosses: names, descriptions and limits (the numbers they use)
@@ -103,10 +108,10 @@ settings/
                 ram - bullets in the ring     mother_tank - seconds between calls, most small tanks at once
         The first three lines and upgrades only affect levels revealed afterwards
     arenas.txt         the final boss's arenas, drawn in text. The rules for changing them are at the top of the file
-    terrain.json       what each path adds to its levels, and its colours (S speed, D defence, A attack, U utility)
+    terrain.json       what each path adds to its levels (S speed, D defence, A attack, U utility)
         share: how much of the open floor it covers, plus share_per_position for each Position, up to most_share
         merged_share: how much of that is used when a level has two paths
-        ships_sea: the colour and ripples of the water on every level in the Ships mode
+        ships_sea: the ripples of the water on every level in the Ships mode
         patch: smallest and largest patch, in tiles     gap: empty tiles between patches
         clear: tiles kept free around where tanks start
         limits: ice - % faster, grip (lower is more slippery)     barrels - blast in tiles, delay between barrels
@@ -118,14 +123,13 @@ settings/
             limits: floes (ice) - pushes to break it, seconds between pushes     sea_mines - as for barrels
                     whirlpools - seconds spinning, most tiles thrown, speed thrown at
         trains: the same for the Trains mode
-            limits: boost_rails (ice) - % faster     fuel_wagons - as for barrels     pairs: the colours of linked tunnels
-        colour, edge: the feature itself
-        theme: floor, wall and border colours, tint (how much the background changes, 0 to 1),
-               and decal, a small floor pattern drawn with x, with its colour and chance per tile
+            limits: boost_rails (ice) - % faster     fuel_wagons - as for barrels
+        theme: tint (how much the background changes, 0 to 1),
+               and decal, a small floor pattern drawn with x, with its chance per tile
     effects.json       screen shake, pauses, debris and track marks. 0 turns any of them off
         shake: strength for each event, the most allowed, and how long the strongest takes to settle
         pause: seconds the game holds still     debris: pieces for each event, their speed, size and life
-        wake: the foam behind ships - distance between puffs, their size, how long they last and colour
+        wake: the foam behind ships - distance between puffs, their size, and how long they last
         steam: the same for trains
         tracks: distance between marks, how dark they are, and the most kept per fight (0 for none)
     planes.json        the Planes mode

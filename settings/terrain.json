@@ -1,12 +1,12 @@
 {
   "merged_share": 0.6,
 
-  "ships_sea": {"floor": [86, 152, 206], "decal": [".xx..", "x..xx"], "decal_colour": [142, 194, 232], "decal_chance": 0.2},
+  "ships_sea": {"decal": [".xx..", "x..xx"], "decal_chance": 0.2},
 
   "basic": {
     "theme": {
-      "floor": [222, 206, 172], "wall": [142, 134, 128], "border": [150, 142, 136], "tint": 0,
-      "decal": ["x..", "...", "..x"], "decal_colour": [196, 178, 142], "decal_chance": 0.25
+      "tint": 0,
+      "decal": ["x..", "...", "..x"], "decal_chance": 0.25
     }
   },
 
@@ -18,33 +18,29 @@
     "share": 0.2, "share_per_position": 0.01, "most_share": 0.35,
     "patch": [6, 14], "gap": 0, "clear": 0,
     "limits": [25, 2.2],
-    "colour": [236, 250, 255], "edge": [120, 196, 224],
     "planes": {
       "kind": "wind",
       "name": "Wind",
       "description": "Pushes any plane in it the way the arrows go, at {1}% of a plane's starting speed",
       "share": 0.28, "share_per_position": 0.01, "most_share": 0.45,
       "lane_width": 2, "gap": 1,
-      "limits": [40],
-      "colour": [36, 110, 160]
+      "limits": [40]
     },
     "ships": {
       "kind": "floes",
       "name": "Ice",
       "description": "Blocks ships but not bullets. Push into it {1} times to break it",
-      "limits": [2, 0.4],
-      "colour": [236, 250, 255], "edge": [150, 206, 232]
+      "limits": [2, 0.4]
     },
     "trains": {
       "kind": "boost_rails",
       "name": "Boost rails",
       "description": "Any train on them moves {1}% faster",
-      "limits": [40],
-      "colour": [70, 176, 214], "edge": [250, 236, 120]
+      "limits": [40]
     },
     "theme": {
-      "floor": [168, 206, 220], "wall": [20, 122, 156], "border": [14, 226, 237], "tint": 0.22,
-      "decal": ["..x..", "x.x.x", ".xxx.", "x.x.x", "..x.."], "decal_colour": [214, 238, 246], "decal_chance": 0.14
+      "tint": 0.22,
+      "decal": ["..x..", "x.x.x", ".xxx.", "x.x.x", "..x.."], "decal_chance": 0.14
     }
   },
 
@@ -56,33 +52,29 @@
     "share": 0.1, "share_per_position": 0.005, "most_share": 0.18,
     "patch": [4, 9], "gap": 0, "clear": 1,
     "limits": [],
-    "colour": [64, 146, 204], "edge": [28, 92, 148],
     "planes": {
       "kind": "clouds",
       "name": "Cloud",
       "description": "Hides any plane inside, until it shoots or one from the other side comes within {1} tiles",
       "share": 0.16, "share_per_position": 0.005, "most_share": 0.24,
       "patch": [5, 11], "gap": 1, "clear": 1,
-      "limits": [2, 1],
-      "colour": [250, 252, 255], "edge": [186, 204, 222]
+      "limits": [2, 1]
     },
     "ships": {
       "kind": "islands",
       "name": "Land",
       "description": "Ships can't sail through it, but bullets fly over it",
-      "limits": [],
-      "colour": [236, 214, 156], "edge": [184, 154, 98], "plants": [86, 158, 74]
+      "limits": []
     },
     "trains": {
       "kind": "river",
       "name": "Water",
       "description": "Trains can only cross it on a bridge, but bullets fly over it",
-      "limits": [],
-      "bridge": [150, 104, 62], "bridge_edge": [92, 60, 34]
+      "limits": []
     },
     "theme": {
-      "floor": [160, 196, 128], "wall": [44, 104, 62], "border": [28, 230, 91], "tint": 0.2,
-      "decal": ["x...x", ".x.x.", ".x.x."], "decal_colour": [106, 158, 82], "decal_chance": 0.3
+      "tint": 0.2,
+      "decal": ["x...x", ".x.x.", ".x.x."], "decal_chance": 0.3
     }
   },
 
@@ -93,24 +85,21 @@
     "share": 0.035, "share_per_position": 0.002, "most_share": 0.07,
     "patch": [1, 2], "gap": 2, "clear": 2,
     "limits": [1.6, 0.12],
-    "colour": [232, 116, 24], "edge": [255, 220, 80],
     "ships": {
       "kind": "sea_mines",
       "name": "Sea mine",
       "description": "Explodes when it's shot or a ship touches it, hitting ships within {1} tiles and setting off other mines",
-      "limits": [1.6, 0.12],
-      "colour": [66, 68, 84], "edge": [255, 90, 70]
+      "limits": [1.6, 0.12]
     },
     "trains": {
       "kind": "fuel_wagons",
       "name": "Fuel wagon",
       "description": "Explodes when it's hit, hitting trains within {1} tiles and setting off other wagons",
-      "limits": [1.8, 0.12],
-      "colour": [214, 58, 44], "edge": [255, 220, 80]
+      "limits": [1.8, 0.12]
     },
     "theme": {
-      "floor": [206, 142, 124], "wall": [132, 28, 34], "border": [242, 5, 13], "tint": 0.2,
-      "decal": ["x....", ".xx..", "...x.", "..x.x"], "decal_colour": [158, 92, 82], "decal_chance": 0.16
+      "tint": 0.2,
+      "decal": ["x....", ".xx..", "...x.", "..x.x"], "decal_chance": 0.16
     }
   },
 
@@ -121,25 +110,21 @@
     "share": 0.03, "share_per_position": 0.001, "most_share": 0.05,
     "patch": [1, 1], "gap": 2, "clear": 1,
     "limits": [3.5, 0.6],
-    "colour": [255, 236, 120], "edge": [104, 58, 22],
     "ships": {
       "kind": "whirlpools",
       "name": "Whirlpool",
       "description": "Spins any ship that enters it for {1} seconds, then throws it up to {2} tiles in a random direction",
-      "limits": [0.5, 2.5, 420],
-      "colour": [214, 236, 255], "edge": [26, 72, 142]
+      "limits": [0.5, 2.5, 420]
     },
     "trains": {
       "kind": "tunnels",
       "name": "Tunnel",
       "description": "Drive in to come out of the tunnel it is linked to. Enemies don't use them",
-      "limits": [],
-      "colour": [44, 36, 40], "edge": [168, 156, 146],
-      "pairs": [[255, 205, 70], [90, 200, 235], [240, 110, 170], [130, 220, 120], [180, 140, 255]]
+      "limits": []
     },
     "theme": {
-      "floor": [188, 154, 114], "wall": [112, 68, 34], "border": [184, 112, 52], "tint": 0.2,
-      "decal": [".x.", "x.x", ".x."], "decal_colour": [212, 184, 148], "decal_chance": 0.18
+      "tint": 0.2,
+      "decal": [".x.", "x.x", ".x."], "decal_chance": 0.18
     }
   }
 }

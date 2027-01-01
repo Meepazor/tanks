@@ -1,5 +1,4 @@
 """Run with: python main.py"""
-import json
 import math
 import os
 import textwrap
@@ -10,10 +9,10 @@ os.environ.setdefault("SDL_WINDOWS_DPI_AWARENESS", "permonitorv2")
 
 import pygame
 
-from python import SETTINGS, bosses, challenges, enemy_types, gfx, goals, saves, terrain
+from python import bosses, challenges, enemy_types, gfx, goals, saves, terrain
 from python.audio import Audio
 from python.canvas import Canvas
-from python.colours import MENUS
+from python.colours import ART, MENUS
 from python.core import CFG, TILE, Combat, centre
 from python.effects import Effects
 from python.levelmap import LevelMap
@@ -23,11 +22,10 @@ from python.records import KINDS, Records
 from python.modes import ABOUT, CRAFT, CRAFT_NAMES, MODE_NAMES, PICTURES, PLANES, UNLOCKS, Unlocks, reword
 # from python.toy import ToyStyle        # the Toy look is in _archive/toy
 from python.tutorial import STAGES, Stage
-from python.upgrades import (ACHIEVEMENTS, BY_ID, BY_NAME, CATEGORY_NAMES, MODES, REPAIRS, UPGRADES, Run, available, cats,
+from python.upgrades import (ACHIEVEMENTS, BY_ID, BY_NAME, CATEGORY_NAMES, MODES, UPGRADES, Run, available, cats,
                              achievement_group, describe, for_mode, limit, most_copies, repeatable, requirements_met, roman)
 from python.wording import entry, phrase, rows
 
-ART = json.loads((SETTINGS / "tanks.json").read_text())
 STEP = 1 / 120
 W, H = 960, 720                        # the layout every screen uses; see canvas.py
 WHITE, BLACK = MENUS["text"], MENUS["dark_text"]
@@ -1194,9 +1192,10 @@ class Game:
             entries.append([(line, MENUS["about"]) for line in self.wrap(about, self.small, 420)])
         for key, count in upgrades.items():
             u = self.upgrade(key)
+            told = describe(u | {"description": u.get("enemy_description", u["description"])})       # only enemies are listed here
             heading = u["name"] + (f" x{count}" if count > 1 else "")
             entries.append([(heading, self.ui["gold"])]
-                           + [(line, WHITE) for line in self.wrap(describe(u), self.small, 420)])
+                           + [(line, WHITE) for line in self.wrap(told, self.small, 420)])
         entries = entries or [[(phrase("general.no_upgrades"), WHITE)]]
         columns, used = [[]], 0
         for entry in entries:             # start a new column when one is full
@@ -1304,7 +1303,7 @@ class Game:
         fixes = []                       # each click restores one
         for name, label in (("tank_armor", "armor"), ("friendly", "friendly")):        # as named in text.json
             if run.restorable(name):
-                fixes.append((label, limit(REPAIRS[name][0]), run.restorable(name),
+                fixes.append((label, run.restore_cost(name), run.restorable(name),
                               lambda name=name: run.restore(name), run.can_restore(name)))
         if run.hull_lost:
             fixes.append(("carriage" if self.mode == "R" else "hull", run.repair_cost, math.ceil(run.hull_lost), run.repair, run.can_repair()))

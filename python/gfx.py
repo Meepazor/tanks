@@ -6,14 +6,13 @@ import pygame
 
 from . import SETTINGS, enemy_types, terrain
 from .canvas import crisp
-from .colours import BOTH, RETRO
+from .colours import BOTH, EFFECTS as EFFECT_COLOURS, RETRO, SPRITES as COLOURS
 from .core import CFG, FROST_CELL, TILE
 from .effects import EFFECTS
 from .ground import Ground
 
 GLYPHS = {k: [int(row, 16) for row in v.split()] for k, v in json.loads((SETTINGS / "font.json").read_text()).items()}
 SPRITES = json.loads((SETTINGS / "sprites.json").read_text())
-COLOURS = SPRITES["colours"]
 
 
 class PixelFont:
@@ -765,7 +764,7 @@ class PixelStyle:
         for b in combat.bullets:
             size = max(2, round(b.r * 2 / U))
             block_at(ELEMENT_COLOURS[b.element], b.x, b.y, size + (4 if b.element else 2))
-            block_at(CFG["bullet_colour"], b.x, b.y, size)
+            block_at(EFFECT_COLOURS["bullet"], b.x, b.y, size)
             block_at(RETRO["bullet_shine"], b.x - 2, b.y - 2, 1)
         for shell in combat.shells:
             x, y = shell_at(shell)

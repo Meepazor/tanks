@@ -4,6 +4,7 @@ import math
 import random
 
 from . import SETTINGS, bosses, terrain
+from .colours import EFFECTS as COLOURS
 from .core import CFG, TILE, cell_of
 
 EFFECTS = json.loads((SETTINGS / "effects.json").read_text(encoding="utf-8"))
@@ -19,7 +20,7 @@ class Effects:
 
     def add(self, name, x, y, combat, colour_of):
         """React to something that happened in combat. `colour_of` gives a tank's colour."""
-        colours = EFFECTS["debris"]["fire_colours"]
+        colours = COLOURS["debris"]
         radius = {"blast": CFG["bomb_blast_radius"], "shell": bosses.limit("mortar", 4) * TILE,
                   "barrel": terrain.limit("barrels") * TILE, "death": 34, "hit": 10}.get(name)
         if radius:
@@ -74,7 +75,7 @@ class Effects:
         if last is None or math.dist(last, (train.x, train.y)) >= rules["gap"]:
             self.driven[train] = train.x, train.y
             x, y = train.x + math.cos(train.heading) * train.r * 0.8, train.y + math.sin(train.heading) * train.r * 0.8
-            self.debris.append([x, y, random.uniform(-12, 12), random.uniform(-30, -14), rules["size"], rules["colour"],
+            self.debris.append([x, y, random.uniform(-12, 12), random.uniform(-30, -14), rules["size"], COLOURS["steam"],
                                 rules["seconds"], rules["seconds"]])
 
     def leave_wake(self, ship, last):
@@ -85,7 +86,7 @@ class Effects:
             dx, dy = math.cos(ship.heading), math.sin(ship.heading)
             for side in (-1, 1):
                 self.debris.append([ship.x - dx * ship.span - dy * side * 4, ship.y - dy * ship.span + dx * side * 4,
-                                    -dy * side * 22, dx * side * 22, rules["size"], rules["colour"],
+                                    -dy * side * 22, dx * side * 22, rules["size"], COLOURS["wake"],
                                     rules["seconds"], rules["seconds"]])
 
     def offset(self):

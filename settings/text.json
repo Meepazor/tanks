@@ -38,7 +38,7 @@
   },
   "choose": {
     "title": "Choose your mode",
-    "about_tanks": "The place to start. Drive in any direction, and aim anywhere",
+    "about_tanks": "The standard mode and what everything else is based off",
     "mastery_upgrades": "Upgrades: {count}",
     "challenges": "Challenges {count}/{total}",
     "click_or_press": "Click or press {key}",
@@ -169,7 +169,7 @@
     "convert": "Convert points",
     "stop_converting": "Upgrades",
     "convert_title": "Convert points",
-    "about_convert": "Swap {cost} of every path's points from Challenge {here} for 1 point of your choice on Challenge {there}. You don't get them back",
+    "about_convert": "Swap {cost} of every path's points from Challenge {here} for 1 point of your choice on Challenge {there}.",
     "convert_to": "To {letter}",
     "convert_get": "+1 {path} (has {have})",
     "convert_times": "Times you can do this: {count}",

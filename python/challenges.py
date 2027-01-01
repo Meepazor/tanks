@@ -11,7 +11,7 @@ CONFIG = json.loads((SETTINGS / "challenges.json").read_text(encoding="utf-8"))
 LEVELS = CONFIG["levels"]
 LETTERS = "".join(level["letter"] for level in LEVELS)
 FIRST = LETTERS[0]
-LIMITS_NEEDED = {"none": 0, "special_enemies": 2, "enemy_gold": 1, "basic_prices": 2, "deposit": 1, "extra_enemies": 1}
+LIMITS_NEEDED = {"none": 0, "more_enemies": 1, "special_enemies": 2, "enemy_gold": 1, "basic_prices": 2, "deposit": 1, "extra_enemies": 1}
 
 
 def check():
@@ -40,6 +40,15 @@ def rule(challenge, name):
 def known(letter):
     """A letter from a save. The hardest is used if that challenge has since been taken out of the file."""
     return letter if letter and letter in tuple(LETTERS) else LETTERS[-1]
+
+
+# Goes up when letters change meaning. Saves, Mastery, records and unlocks all say which version they were made with.
+LETTERS_VERSION = 2
+
+
+def current(letter, version):
+    """What a letter from a file is called now. In version 1, C to G were B to F."""
+    return chr(ord(letter) + 1) if version < 2 and letter and letter in tuple("BCDEF") else letter
 
 
 def after(letter):
