@@ -290,7 +290,7 @@
     "repair_short": "{name} {cost}G x{lost}",
     "repair_short_names": {"armor": "Armor", "friendly": "Ally", "hull": "Hull", "carriage": "Car"},
     "reroll": "Re-roll {cost}G",
-    "rmb_choices": {"bomb": "Bomb", "wall": "Wall", "big": "Big bullet", "decoy": "Decoy", "portal": "Portals"},
+    "rmb_choices": {"bomb": "Bomb", "flame": "Flames", "wall": "Wall", "big": "Big bullet", "decoy": "Decoy", "portal": "Portals"},
     "choices": {"rmb": "RMB", "shift": "Shift", "element": "Bullet"},
     "elements": {"fire": "Fire", "frost": "Frost", "lightning": "Lightning"}
   },
@@ -303,6 +303,7 @@
     "rmb_actions": {
       "bomb": "bomb",
       "explode": "explode bomb",
+      "flame": "flames",
       "wall": "wall ({left})",
       "big": "big bullet ({left})",
       "decoy": "decoy ({left})",
@@ -356,6 +357,7 @@
       "mine": "mine",
       "shell": "shell",
       "fire": "fire",
+      "flamethrower": "flamethrower",
       "charge": "charge",
       "wall": "pushed wall",
       "lightning": "lightning",

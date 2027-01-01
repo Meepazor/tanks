@@ -73,6 +73,8 @@ class Grid:
         self.water = set()             # stops tanks but not bullets
         self.ice = {}                  # floes, for ships: cell -> [pushes so far, when the next one counts]
         self.pools = set()             # whirlpools and tunnels, which no enemy steers into on purpose
+        self.melting = set()           # frozen water, which will be water again
+        self.thin = set()              # the part of it that is about to melt, which tanks stay off
         self.behind = None             # a tile that searches leave out: the one behind the train that is choosing
 
     def copy(self):
@@ -85,7 +87,7 @@ class Grid:
 
     def is_open(self, c):
         return (self.inside(c) and c not in self.walls and c not in self.temp and c not in self.water
-                and c not in self.pools)
+                and c not in self.pools and c not in self.thin)
 
     def neighbours(self, c):
         return [n for n in ((c[0] + dx, c[1] + dy) for dx, dy in DIRS) if self.is_open(n)]
@@ -120,7 +122,7 @@ class Grid:
     def pieces(self):
         """How many separate areas the level is split into, not counting walls that bullets can break."""
         left = {(x, y) for x in range(self.w) for y in range(self.h)
-                if (x, y) not in self.walls and (x, y) not in self.water
+                if (x, y) not in self.walls and (x, y) not in self.water and (x, y) not in self.melting
                 and (x, y) not in self.pools and not self.temp.get((x, y))}
         count = 0
         while left:
@@ -375,6 +377,11 @@ class Tank:
         self.pushes_left = 1 + total("extra_fuel") if n("bulldozer", 0) else 0
         self.tunnels_left = 1 + total("extra_shovels") if n("tunnel", 0) else 0
         self.quakes_left = 1 if n("earthquake", 0) else 0
+        self.flames_left = 1 if n("flamethrower", 0) else 0
+        self.flame = 0.0                # seconds its Flamethrower still burns for
+        self.scorched = {}              # tank -> when the flames can next hurt it
+        self.frost_armour = 0           # from Frost Armor, and only for this level
+        self.hardened = False           # whether it has had its Frost Armor this level
         self.rewinds_left = 1 if n("rewind", 0) else 0
         self.trail = deque()            # where it has been lately, for Rewind: (time, x, y)
         self.wall_push = 0.0            # how long it has pushed against a wall
@@ -498,7 +505,13 @@ class Tank:
 
     @property
     def hits_left(self):
-        return self.armour + math.ceil(self.hull)
+        return self.armour + self.frost_armour + math.ceil(self.hull)
+
+    @property
+    def rmb_now(self):
+        """What its alternate shot does. Flamethrower replaces bombs until it has burnt out."""
+        flames = self.rmb == "bomb" and self.element == "fire" and (self.flames_left or self.flame > 0)
+        return "flame" if flames else self.rmb
 
     @property
     def warded(self):
@@ -551,6 +564,9 @@ class Bullet:
         self.gate = None               # the portal it just came out of
         self.hops = self.springs = 0   # portals and Bounce Pads used
         self.near = set()              # tanks it is about to pass closely, for Slipstream
+        self.closest = {}              # for Fiery Aura: tank -> how close it has come
+        self.singed = set()            # tanks it has hurt, by hitting them or with Fiery Aura
+        self.given = None              # the tank that got Frost Armor from it
         self.origin = (owner.x, owner.y)
         self.twins = [self]            # every bullet fired with it, which count as one shot
         self.bounced = False
@@ -600,7 +616,9 @@ class Combat:
         self.sky = terrain.lay_sky(level, self.terrain) if self.planes else {"wind": {}, "clouds": set()}
         # what tanks and planes are affected by; self.terrain is everything there is to draw
         ignored = PLANES["ignores"] if self.planes else ("ice",) if self.ships else ()
-        self.felt = {kind: set() if kind in ignored else cells for kind, cells in self.terrain.items()}
+        self.felt = {kind: set() if kind in ignored else set(cells) for kind, cells in self.terrain.items()}
+        self.frozen = {}               # Freezing Temperatures: tile -> seconds until it melts
+        self.thawed = set()            # water that was frozen and has melted
         self.grid.water = self.felt["water"] | level.grid.water         # a base or command post blocks tanks too
         if self.ships:
             self.grid.ice = {c: [0, 0.0] for c in self.terrain["ice"]}
@@ -1154,6 +1172,8 @@ class Combat:
         self.events.append(("slam", tank.x, tank.y))
 
     def alternate(self, tank):
+        if tank.rmb_now == "flame":
+            return self.light(tank)
         if tank.rmb == "bomb":
             return self.drop_bomb(tank)
         if tank.rmb == "wall":
@@ -1397,8 +1417,11 @@ class Combat:
         return before - math.dist(tank.hook, (tank.x, tank.y)) < 0.25
 
     def let_go(self, tank):
-        """The end of a pull. A tank whose middle is over water sinks, and one that is only partly over it is put on land."""
         tank.hook = None
+        self.settle(tank)
+
+    def settle(self, tank):
+        """A tank whose middle is over water sinks, and one that is only partly over it is put on land."""
         cell = cell_of(tank.x, tank.y)
         if cell in self.felt["water"]:
             self.sink(tank)
@@ -1460,14 +1483,17 @@ class Combat:
             tank.ward = None
             self.events.append(("hit", tank.x, tank.y))
             return
-        if tank.armour > 0:
-            tank.armour -= 1
+        if tank.armour > 0 or tank.frost_armour > 0:
             self.events.append(("hit", tank.x, tank.y))
-            if tank.player:
-                self.run.keep_only("tank_armor", tank.armour)
-            for friend, record in getattr(self, "friend_links", []):
-                if friend is tank:
-                    record["armour"] = tank.armour
+            if tank.frost_armour > 0:    # first, as it only lasts for this level anyway
+                tank.frost_armour -= 1
+            else:
+                tank.armour -= 1
+                if tank.player:
+                    self.run.keep_only("tank_armor", tank.armour)
+                for friend, record in getattr(self, "friend_links", []):
+                    if friend is tank:
+                        record["armour"] = tank.armour
             if tank.ups.get("reactive_armor"):
                 self.wave(tank, limit("reactive_armor", 2) * TILE)
                 tank.protect = limit("reactive_armor")
@@ -1537,6 +1563,155 @@ class Combat:
         """The enemy frost a tank or bullet is in, or None."""
         return self.frost.get((int(thing.x // FROST_CELL), int(thing.y // FROST_CELL), 1 - team))
 
+    def freeze(self, b):
+        """Freezing Temperatures: the tile under a Frost Bullet becomes ice. Ships freeze land and trains freeze rivers."""
+        c = cell_of(b.x, b.y)
+        if c in self.frozen:
+            self.frozen[c] = limit("freezing_temperatures")
+            return
+        grid, water = self.grid, c in self.felt["water"]
+        if not grid.inside(c) or c in grid.walls or c in grid.temp:
+            return
+        if not water and (self.ships or self.trains or c in grid.water or c in self.felt["ice"] or c in self.felt["launchers"]):
+            return
+        self.frozen[c] = limit("freezing_temperatures")
+        if water:
+            grid.water.discard(c)
+            self.felt["water"].discard(c)
+            self.thawed.discard(c)
+        if self.ships:
+            grid.ice[c] = [0, 0.0]
+            return
+        if water:
+            grid.melting.add(c)
+        if not self.trains:              # their ice is something else
+            self.felt["ice"].add(c)
+
+    def melt(self, dt):
+        """Turn ice back into what it was. Whatever is on it when it becomes water sinks."""
+        grid = self.grid
+        for c in self.frozen:
+            self.frozen[c] -= dt
+        for c in [c for c, left in self.frozen.items() if left <= 0]:
+            del self.frozen[c]
+            if self.ships:               # land again, unless a ship has broken through it
+                del grid.ice[c]
+                grid.water.add(c)
+                self.felt["water"].add(c)
+                continue
+            self.felt["ice"].discard(c)
+            if c in grid.melting:
+                grid.melting.discard(c)
+                grid.water.add(c)
+                self.felt["water"].add(c)
+                self.thawed.add(c)
+        grid.thin = {c for c in grid.melting if self.frozen[c] <= limit("freezing_temperatures", 2)}
+        for t in self.tanks if self.thawed else ():
+            if t.away or t.hook or t.post or self.thawed.isdisjoint(grid.cells_under(t.x, t.y, *t.box())):
+                continue
+            if not t.train or cell_of(t.x, t.y) in self.thawed:        # a train's engine is what counts
+                self.settle(t)
+
+    # ---- fire ----
+    def wildfire(self, t, owner):
+        """Something a tank with Wildfire has burnt: if that destroyed it, it explodes."""
+        if not t.alive and owner.ups.get("wildfire"):
+            self.events.append(("blast", t.x, t.y))
+            for other in self.others_near(t, owner, limit("wildfire") * TILE):
+                self.damage(other, owner, cause="fire")
+
+    def singe(self):
+        """Fiery Aura: a Fire Bullet hurts an enemy it narrowly misses, once it starts to move away."""
+        for b in self.bullets:
+            if b.element != "fire" or not b.owner.ups.get("fiery_aura"):
+                continue
+            for t in self.foes(b.owner):
+                gap = t.gap_to(b.x, b.y) - t.girth - b.r
+                if t.away or t in b.singed or gap > limit("fiery_aura") * TILE or t.shield and self.covers(t, b.x, b.y):
+                    b.closest.pop(t, None)
+                elif gap <= b.closest.get(t, math.inf):
+                    b.closest[t] = gap
+                elif self.grid.line_clear((b.x, b.y), t.nearest_part(b.x, b.y)):
+                    b.singed.add(t)
+                    self.damage(t, b.owner, cause="fire")
+                    self.wildfire(t, b.owner)
+
+    def light(self, tank):
+        """Start the Flamethrower, which burns for a few seconds, once per level."""
+        if not tank.alive or tank.helpless or not tank.flames_left:
+            return False
+        tank.flames_left -= 1
+        tank.flame = limit("flamethrower", 3)
+        if tank.shield != "bubble":
+            tank.shield = None           # as shooting does
+        tank.shown = max(tank.shown, tank.flame)
+        return True
+
+    def nozzles(self, tank):
+        """Where the flames start: the end of each gun."""
+        reach = (tank.girth if tank.ship else tank.r) + 8
+        return [(x + math.cos(tank.aim) * reach, y + math.sin(tank.aim) * reach) for x, y in self.guns(tank)]
+
+    def in_flames(self, tank, x, y, radius, cell=None):
+        """Do its flames reach something round at (x, y)? `cell` is its tile, if it is solid itself."""
+        for nx, ny in self.nozzles(tank):
+            far = math.hypot(x - nx, y - ny)
+            if far > limit("flamethrower") * TILE + radius:
+                continue
+            spread = math.radians(limit("flamethrower", 4) / 2) + math.asin(min(1, radius / max(far, 1e-6)))
+            if far > radius and abs(angle_diff(math.atan2(y - ny, x - nx), tank.aim)) > spread:
+                continue
+            steps, clear = int(far / 6) + 1, True
+            for i in range(steps + 1):
+                px, py = nx + (x - nx) * i / steps, ny + (y - ny) * i / steps
+                if cell and cell_of(px, py) == cell:
+                    return True
+                if self.grid.solid_at(px, py):
+                    clear = False
+                    break
+            if clear:
+                return True
+        return False
+
+    def burn(self, dt):
+        """Everything in the flames is destroyed, apart from walls that only bombs break and the tank's own side."""
+        for tank in [t for t in self.tanks if t.flame > 0]:
+            tank.flame = max(0.0, tank.flame - dt)
+            if tank.helpless:
+                continue
+            for b in self.bullets:
+                if b.owner.team != tank.team and self.in_flames(tank, b.x, b.y, b.r):
+                    b.alive = False
+                    self.events.append(("hit", b.x, b.y))
+            self.clear_bullets()
+            for bomb in [b for b in self.bombs if b.owner.team != tank.team and not b.barrel]:
+                if self.in_flames(tank, bomb.x, bomb.y, bomb.r):
+                    self.bombs.remove(bomb)
+                    self.events.append(("hit", bomb.x, bomb.y))
+            for c in [c for c, strong in self.grid.temp.items() if not strong]:
+                if self.in_flames(tank, *centre(c), TILE / 2, c):
+                    if c in self.barrels:
+                        self.set_off(c, tank)
+                    else:
+                        del self.grid.temp[c]
+                        self.events.append(("crumble", *centre(c)))
+            for t in self.foes(tank):
+                if t.away or tank.scorched.get(t, 0) > self.time or not any(
+                        self.in_flames(tank, x, y, t.girth) for x, y in t.parts()):
+                    continue
+                tank.scorched[t] = self.time + limit("flamethrower", 2)
+                if self.covers(t, tank.x, tank.y):
+                    if tank.ups.get("burn_through"):
+                        t.shield = None
+                    continue
+                self.damage(t, tank, cause="flamethrower")
+                self.wildfire(t, tank)
+
+    def hardens(self, b, t):
+        """Frost Armor: would this bullet add to a tank's armour instead of hurting it? Only the first each level does."""
+        return (b.element == "frost" and b.owner.team == t.team and bool(t.ups.get("frost_armor"))
+                and (b.given is t or not t.hardened))
+
     def strike(self):
         """Lightning Bullets destroy enemy bullets near them, nearest first, until they have used up their strikes."""
         struck = []
@@ -1601,6 +1776,8 @@ class Combat:
                 broken = floe[0] >= terrain.limit("floes")
                 if broken:
                     del self.grid.ice[c]
+                    if self.frozen.pop(c, None) is not None:     # it has broken through the land for good
+                        self.terrain["water"].discard(c)
                 self.events.append(("floe" if broken else "hit", *centre(c)))
             elif c in self.barrels and SHIPS["mines_explode_on_touch"]:
                 self.set_off(c, tank)
@@ -1881,6 +2058,11 @@ class Combat:
                 and bomb.timer > limit("hidden_bombs"))
 
     def flee_path(self, tank, here):
+        if here in self.grid.thin:       # the ice is about to melt: the nearest way off it
+            thin, self.grid.thin = self.grid.thin, set()
+            path = self.grid.search(here, lambda c: c not in thin)
+            self.grid.thin = thin
+            return path
         near = [b for b in self.bombs if b.timer < math.inf and not self.unnoticed(b, tank) and dist(tank, b) < b.blast + tank.r + TILE * 0.5]
         if not near:
             return None
@@ -1901,9 +2083,10 @@ class Combat:
         far = dist_to(tank, (x, y))
         steps = int(far / 10) + 1
         half = min(tank.half + 1, TILE / 2 - 1)
+        thin = self.grid.thin if cell_of(tank.x, tank.y) not in self.grid.thin else ()
         for i in range(1, steps + 1):
             px, py = tank.x + (x - tank.x) * i / steps, tank.y + (y - tank.y) * i / steps
-            if not self.grid.box_free(px, py, half) or cell_of(px, py) in self.felt["launchers"]:
+            if not self.grid.box_free(px, py, half) or cell_of(px, py) in self.felt["launchers"] or cell_of(px, py) in thin:
                 return False
         return True
 
@@ -1999,7 +2182,7 @@ class Combat:
             return
         if tank.path is not old:
             self.straighten(tank)
-        if tank.path[0] != here and not self.grid.is_open(tank.path[0]):
+        if not flee and tank.path[0] != here and not self.grid.is_open(tank.path[0]):
             self.trim_patrol(tank, here)
             tank.path = []               # a new wall is in the way
             return
@@ -2093,7 +2276,10 @@ class Combat:
         target, point, direct = tank.seen
         ally = target.team == tank.team
         if tank.rmb == "bomb" and not ally and dist(tank, target) < 2 * TILE:
-            self.drop_bomb(tank)
+            if tank.rmb_now != "flame":
+                self.drop_bomb(tank)
+            elif tank.flames_left and self.in_flames(tank, target.x, target.y, target.girth):
+                self.light(tank)
         ox, oy = self.gun_point(tank)
         want = math.atan2(point[1] - oy, point[0] - ox)
         banking = False
@@ -2217,6 +2403,8 @@ class Combat:
                 if t.shield_time <= 0:
                     t.shield = None
         self.fade(dt)
+        if self.frozen or self.thawed:
+            self.melt(dt)
         p, self.pointer = self.player, aim or self.pointer
         if p.rewinds_left and not p.away:
             p.trail.append((self.time, p.x, p.y))
@@ -2234,7 +2422,7 @@ class Combat:
                 pass
             elif t.kind and not t.flight and bosses.act(self, t, dt):
                 pass                     # charging, for example
-            elif t.type and not t.flight and enemy_types.act(self, t, dt):
+            elif t.type and not t.flight and cell_of(t.x, t.y) not in self.grid.thin and enemy_types.act(self, t, dt):
                 pass                     # a Sniper taking aim
             elif not (t.player or t.flight or t.asleep) and (
                     not t.decoy or t.maker.ups.get("wandering_decoy") or t.maker.ups.get("armed_decoy")):
@@ -2252,6 +2440,8 @@ class Combat:
         if self.links:
             self.use_portals()
         self.watch_misses()
+        self.singe()
+        self.burn(dt)
         bosses.watch_mines(self, dt)
         self.update_bombs(dt)
         bosses.update_shells(self, dt)
@@ -2358,6 +2548,8 @@ class Combat:
             self.advance(b, dt * cold[1] if cold else dt)
             if b.element == "frost":
                 self.leave_frost(b)
+                if b.owner.ups.get("freezing_temperatures"):
+                    self.freeze(b)
         self.strike()
         # bullets against bullets
         for i, a in enumerate(self.bullets):
@@ -2383,7 +2575,7 @@ class Combat:
                 own = b.owner is t
                 if own and b.age < 0.3 and not b.bounced:
                     continue
-                if own and (t.ups.get("friendly_fire_immunity") or b.rubber and b.bounced):
+                if own and (t.ups.get("friendly_fire_immunity") or b.rubber and b.bounced) and not self.hardens(b, t):
                     continue
                 if own and t.train and not b.bounced:        # it shoots over its own carriages
                     continue
@@ -2406,9 +2598,16 @@ class Combat:
                     self.events.append(("hit", b.x, b.y))
                     if t.cars and t.shield in ("full", "bubble"):        # they go round its carriages too
                         break
-                    armour = t.armour
+                    if self.hardens(b, t):
+                        if b.given is not t:
+                            t.frost_armour, t.hardened = t.frost_armour + limit("frost_armor"), True
+                            for twin in b.twins:        # a ship's two bullets are one shot
+                                twin.given = t
+                        break
+                    armour = t.armour + t.frost_armour
+                    b.singed.add(t)
                     self.bullet_hit(b, t)
-                    if t.armour < armour and b.pierce and not t.ups.get("reactive_armor"):
+                    if t.armour + t.frost_armour < armour and b.pierce and not t.ups.get("reactive_armor"):
                         b.pierce -= 1    # a Fire Bullet carries on, and hits again next step
                         b.alive = True
                     else:
@@ -2451,10 +2650,8 @@ class Combat:
             for twin in b.twins:
                 twin.salvaged = True
             owner.big_left += limit("salvage", 1, self.mode)
-        if b.element == "fire" and not t.alive and owner.ups.get("wildfire"):
-            self.events.append(("blast", t.x, t.y))
-            for other in self.others_near(t, owner, limit("wildfire") * TILE):
-                self.damage(other, owner, cause="fire")
+        if b.element == "fire":
+            self.wildfire(t, owner)
         elif b.element == "lightning" and owner.ups.get("chain_lightning"):
             for other in self.others_near(t, owner, limit("chain_lightning") * TILE)[:1]:
                 self.zap(t, other)

@@ -40,7 +40,8 @@ LIMITS_NEEDED = dict.fromkeys("""
 """.split(), 1) | {"bigger_bombs": 2, "friendly": 2, "big_bullet": 3, "interesting": 3, "free_re_rolls": 2,
                  "dash": 2, "momentum": 2, "jump": 2, "heavy_landing": 2, "oil_trail": 2, "reactive_armor": 2,
                  "frost_bullet": 3, "lightning_bullet": 2, "portals": 3, "bulldozer": 2, "bounce_pads": 3,
-                 "drift": 2, "slipstream": 3, "rewind": 2}
+                 "drift": 2, "slipstream": 3, "rewind": 2, "fiery_aura": 1, "flamethrower": 4, "frost_armor": 1,
+                 "freezing_temperatures": 2}
 
 
 def for_mode(u, mode):

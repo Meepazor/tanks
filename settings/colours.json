@@ -137,6 +137,7 @@
   "retro": {
     "jump_shadow": [120, 100, 84],
     "armor": [190, 200, 220],
+    "frost_armor": [110, 205, 255],
     "shield": [100, 220, 255],
     "shield_sparkle": [244, 244, 244],
     "protected": [255, 220, 80],

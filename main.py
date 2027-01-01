@@ -392,11 +392,11 @@ class Game:
         self.running = False
 
     def draw_close(self):
-        """The X on every screen except a fight, which has to be paused first."""
+        """The X on every screen except a fight, which has to be paused first, and the one after winning a level."""
         if self.closing is not None:
             self.ask(phrase("close.question"), [self.closing, ""], (phrase("close.close"), self.close),
                      (phrase("close.cancel"), lambda: setattr(self, "closing", None)))
-        elif self.state != "play" and not self.confirm and not self.finishing:
+        elif self.state not in ("play", "won") and not self.confirm and not self.finishing:
             self.button((*self.corner, 28, 28), phrase("close.button"), self.ask_close, font=self.small)
 
     # ---- run flow ----
@@ -866,7 +866,7 @@ class Game:
             self.text(message, (W - 12 - self.font.size(message)[0], 9), colour=self.ui["gold"], shadow=True)
         self.draw_world((6, 40, W - 12, H - 76))
         p, parts = self.combat.player, []
-        action, left = p.rmb, {"wall": p.walls_left, "big": p.big_left, "decoy": p.decoys_left, "portal": p.portals_left}
+        action, left = p.rmb_now, {"wall": p.walls_left, "big": p.big_left, "decoy": p.decoys_left, "portal": p.portals_left}
         placed = sum(b.owner is p and not b.barrel for b in self.combat.bombs)
         if action == "bomb" and self.run_state.count("remote_detonator") and placed >= p.max_bombs:
             action = "explode"
@@ -1341,6 +1341,8 @@ class Game:
                 self.hovers.append((rect, phrase("general.achievements"), {}, self.about_achievements()))
             self.hovers.append((rect, label, {}, describe(self.upgrade(name))))
         rmb = {name: phrase(f"shop.rmb_choices.{name}") for name in run.rmb_options()}
+        if run.element == "fire" and run.count("flamethrower"):        # instead of bombs
+            rmb["bomb"] = phrase("shop.rmb_choices.flame")
         shift = {name: self.upgrade(name)["name"] for name in run.shift_options()}
         element = {name: phrase(f"shop.elements.{name}") for name in run.element_options()}
         row = []                         # (label, its longest wording, action, enabled), from the left
@@ -1698,6 +1700,9 @@ class Game:
                 parts = [(str(paid[c]), ART["category_colours"][c]) for c in paid]
                 parts.insert(1, ("+", None))
             x = rect[0] + 302 - sum(self.small.size(part)[0] + 3 for part, _ in parts)
+            if len(parts) > 1 and x < rect[0] + 23 + self.small.size(u["name"])[0]:      # a long name leaves no room for the split
+                parts = [(str(mastery.cost(name)), None)]
+                x = rect[0] + 299 - self.small.size(parts[0][0])[0]
             for part, line in parts:
                 self.text(part, (x, y), self.small, colour)
                 if line:
@@ -1908,6 +1913,7 @@ class Game:
         self.corner = W - 34, 4           # where the X goes, unless something is drawn over the screen
         self.fit_window()
         self.audio.set_scene(self.music_scene())
+        self.audio.burn(self.state == "play" and any(t.flame > 0 for t in self.combat.tanks))
         self.screen.fill(self.backdrop())
         if self.state == "choose":
             self.draw_choose()

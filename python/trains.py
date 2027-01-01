@@ -122,6 +122,8 @@ def turn_round(combat, tank):
 def passable(combat, tank, c):
     if tank.under > 0:
         return combat.grid.inside(c)
+    if c in combat.grid.thin and c not in combat.grid.temp:        # the player may risk it, and others finish crossing
+        return tank.player or core.cell_of(tank.x, tank.y) in combat.grid.melting
     return combat.grid.is_open(c) or tank.player and c in combat.tunnels
 
 

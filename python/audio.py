@@ -94,6 +94,7 @@ def make_music(name):
 class Audio:
     def __init__(self, options):
         self.sounds, self.tunes, self.scene = {}, {}, None
+        self.roar = None                  # the channel playing the flames
         self.music_on = options.music_on
         if not pygame.mixer.get_init():
             return
@@ -110,7 +111,23 @@ class Audio:
                 data.extend([sample] * channels)
             return pygame.mixer.Sound(buffer=data.tobytes())
 
+        def make_steady(seconds, volume):
+            """A rumble that stays as loud, and whose end blends into its start so it can repeat."""
+            low, total, blend = 0.0, int(rate * seconds), int(rate * 0.1)
+            wave = []
+            for _ in range(total + blend):
+                low += (random.uniform(-1, 1) - low) * 0.25
+                wave.append(low)
+            for i in range(blend):
+                part = i / blend
+                wave[i] = wave[i] * math.sqrt(part) + wave[total + i] * math.sqrt(1 - part)
+            data = array("h")
+            for v in wave[:total]:
+                data.extend([int(max(-1, min(1, v * volume)) * 32000)] * channels)
+            return pygame.mixer.Sound(buffer=data.tobytes())
+
         self.sounds = {
+            "flames": make_steady(1.5, 0.6),
             "shoot": make(0.12, 0.8, 180, 0.7),
             "hit": make(0.09, 0.9, 120, 0.6),
             "click": make(0.03, 0.1, 900, 0.5),
@@ -161,6 +178,16 @@ class Audio:
             self.play_music()
         elif self.tunes:
             pygame.mixer.Channel(0).stop()
+
+    def burn(self, burning):
+        """Called every frame: keeps the flames' sound going for exactly as long as there are any."""
+        playing = self.roar and self.roar.get_sound() is self.sounds["flames"]
+        if burning and not playing and self.sounds:
+            self.roar = self.sounds["flames"].play(loops=-1, fade_ms=60)      # None if too much else is playing
+        elif self.roar and not burning:
+            if playing:
+                self.roar.fadeout(150)
+            self.roar = None
 
     def play(self, name):
         if name in self.sounds:

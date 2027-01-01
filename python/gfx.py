@@ -10,6 +10,7 @@ from .colours import BOTH, EFFECTS as EFFECT_COLOURS, RETRO, SPRITES as COLOURS
 from .core import CFG, FROST_CELL, TILE
 from .effects import EFFECTS
 from .ground import Ground
+from .upgrades import limit
 
 GLYPHS = {k: [int(row, 16) for row in v.split()] for k, v in json.loads((SETTINGS / "font.json").read_text()).items()}
 SPRITES = json.loads((SETTINGS / "sprites.json").read_text())
@@ -513,6 +514,8 @@ class PixelStyle:
         pixels = round(pixels * tank.span / tank.r)      # so that rings go right round a ship
         for i in range(min(tank.armour, 3)):
             pixel_ring(surf, RETRO["armor"], x, y, pixels * 0.72 + i * 2, gap=3)
+        for i in range(min(tank.frost_armour, 3)):
+            pixel_ring(surf, RETRO["frost_armor"], x, y, pixels * 0.72 + (i + min(tank.armour, 3)) * 2, gap=2)
         if tank.shield:
             r = pixels * 0.5 + 3
             arc = tank.aim if tank.shield == "front" else None
@@ -648,7 +651,30 @@ class PixelStyle:
         for px, py, r, part in smoke(combat, post):
             block_at(mix(BOTH["smoke"], RETRO["faded_smoke"], part), px, py, max(1, round(r / self.U)))
 
+    def draw_ice(self, w, combat):
+        """Tiles frozen by Freezing Temperatures. Frozen water is bluer, and cracks when it is about to melt."""
+        ice, water = terrain.KINDS["ice"], combat.looks["water"]["colour"]
+        for (x, y) in combat.frozen if not combat.ships else ():      # ships have floes, in draw_sea
+            look = ice | {"colour": mix(ice["colour"], water, 0.3)} if (x, y) in combat.grid.melting else ice
+            self.paint_patch(w, look, combat.frozen, (x, y))
+            for px, py in self.GLINTS:
+                w.fill(shade(look["edge"], 0.45), (x * 16 + px, y * 16 + py, 1, 1))
+            for a, b in cracks((x, y)) if (x, y) in combat.grid.thin else ():
+                pygame.draw.line(w, shade(look["edge"], -0.55), [round(v * 16) for v in a], [round(v * 16) for v in b])
+
+    def draw_flames(self, tank, nozzles, block_at):
+        """Flames from the end of each gun, flickering."""
+        reach, half = limit("flamethrower") * TILE, math.radians(limit("flamethrower", 4) / 2)
+        for x, y in nozzles:
+            for i in range(round(limit("flamethrower") * 80)):
+                part = (i * 0.618 + tank.flame * 3) % 1
+                a = tank.aim + half * (i * 0.7549 % 1 * 2 - 1) * 0.9
+                colour = RETRO["blast_inside"] if part < 0.45 else BOTH["fire"]
+                block_at(colour, x + math.cos(a) * reach * part, y + math.sin(a) * reach * part, 1 + round(part * 3))
+
     def paint_track(self, surf, combat, mark):
+        if (int(mark[0] // TILE), int(mark[1] // TILE)) in combat.terrain["water"]:
+            return                       # it was driving on ice that will melt
         colour = track_colour(combat, mark)
         for a, b in track_bars(mark):
             pygame.draw.line(surf, colour, [round(v / self.U) for v in a], [round(v / self.U) for v in b])
@@ -658,6 +684,7 @@ class PixelStyle:
         w.blit(self.ground.get(w.get_size(), 16, combat, effects.tracks), (0, 0))
         for a, b in wind_marks(combat):
             pygame.draw.line(w, terrain.SKY["wind"]["colour"], [round(v / self.U) for v in a], [round(v / self.U) for v in b])
+        self.draw_ice(w, combat)
         self.draw_sea(w, combat)
         pushed = {s.cell for s in combat.slides}
         for (x, y), city in grid.temp.items():
@@ -761,7 +788,12 @@ class PixelStyle:
                 block_at(mix(BOTH["smoke"], RETRO["faded_smoke"], part), x, y, max(1, round(r / U)))
             if tank is combat.marked and combat.time > 0:
                 pixel_ring(w, self.ui["gold"], tank.x / U, tank.y / U, tank.span / U + 6, gap=1)
+        for tank in combat.tanks:
+            if tank.flame > 0 and not tank.helpless:
+                self.draw_flames(tank, combat.nozzles(tank), block_at)
         for b in combat.bullets:
+            if b.element == "fire" and b.owner.ups.get("fiery_aura"):
+                pixel_ring(w, BOTH["fire"], b.x / U, b.y / U, (b.r + limit("fiery_aura") * TILE) / U, gap=3)
             size = max(2, round(b.r * 2 / U))
             block_at(ELEMENT_COLOURS[b.element], b.x, b.y, size + (4 if b.element else 2))
             block_at(EFFECT_COLOURS["bullet"], b.x, b.y, size)
